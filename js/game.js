@@ -44,6 +44,9 @@
   let alarmState = "calm"; // calm | caution | alarm
   let alarmTimer = 0;
   let alarmBeepTimer = 0;
+  let everAlarmed = false;
+  let exitOpenAnim = 0; // 0 (locked/closed) -> 1 (fully open)
+  let exitProgress = 0; // 0 -> 1 extraction progress
 
   let player = null;
   let artifacts = [];
@@ -347,6 +350,9 @@
     alarmState = "calm";
     alarmTimer = 0;
     alarmBeepTimer = 0;
+    everAlarmed = false;
+    exitOpenAnim = 0;
+    exitProgress = 0;
 
     player = {
       x: level.spawn.x * TILE,
@@ -467,8 +473,9 @@
     window.GameAudio.win();
 
     const isLast = levelIndex === window.MUSEUM_LEVELS.length - 1;
-    clearEyebrow.textContent = isLast ? "Heist Complete" : "Wing Cleared";
-    clearTitle.textContent = isLast ? "Master Thief!" : "Clean Getaway!";
+    const ghostTag = !everAlarmed ? " · Ghost Bonus!" : "";
+    clearEyebrow.textContent = (isLast ? "Heist Complete" : "Wing Cleared") + ghostTag;
+    clearTitle.textContent = isLast ? "Master Thief!" : !everAlarmed ? "Ghost Getaway!" : "Clean Getaway!";
     clearTime.textContent = formatTime(levelTime);
 
     let stars = 1;
@@ -768,17 +775,33 @@
     const remaining = artifacts.filter((a) => !a.collected).length;
     if (prevRemaining > 0 && remaining === 0) {
       window.GameAudio.unlockExit();
+      spawnParticles(level.exit.x * TILE, level.exit.y * TILE, "#4effbe", 26);
       showBanner("All targets secured! Escape through the EXIT!", 2.5);
     }
 
-    // 6. Exit check
+    // 6. Enhanced Exit Door & Extraction Zone
+    const ex = level.exit.x * TILE;
+    const ey = level.exit.y * TILE;
     if (remaining === 0) {
-      const ex = level.exit.x * TILE;
-      const ey = level.exit.y * TILE;
-      if (Math.hypot(player.x - ex, player.y - ey) < 28) {
-        triggerClear();
-        return;
+      exitOpenAnim = Math.min(1, exitOpenAnim + dt * 2.2);
+      const distToExit = Math.hypot(player.x - ex, player.y - ey);
+      if (distToExit < 36) {
+        const extractRate = fastStealHeld ? 2.25 : 1.35; // ~0.45s holding F, ~0.75s standing in zone
+        exitProgress = Math.min(1, exitProgress + dt * extractRate);
+        if (Math.random() < dt * 12) {
+          spawnParticles(ex + (Math.random() - 0.5) * 26, ey + (Math.random() - 0.5) * 26, "#6effcb", 1);
+        }
+        if (exitProgress >= 1) {
+          spawnParticles(ex, ey, "#6effcb", 28);
+          triggerClear();
+          return;
+        }
+      } else {
+        exitProgress = Math.max(0, exitProgress - dt * 0.9);
       }
+    } else {
+      exitOpenAnim = Math.max(0, exitOpenAnim - dt * 2);
+      exitProgress = 0;
     }
 
     // 7. Guards AI + vision
@@ -932,6 +955,7 @@
 
     if (anyAlert) {
       alarmState = "alarm";
+      everAlarmed = true;
       alarmTimer = Math.max(alarmTimer, 4.5);
     } else if (alarmTimer > 0) {
       alarmTimer = Math.max(0, alarmTimer - dt);
@@ -1300,32 +1324,158 @@
   }
 
   function drawExit() {
-    const unlocked = artifacts.every((a) => a.collected);
+    const remaining = artifacts.filter((a) => !a.collected).length;
+    const unlocked = remaining === 0;
     const ex = level.exit.x * TILE;
     const ey = level.exit.y * TILE;
-    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5);
+    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.2);
 
     ctx.save();
     ctx.translate(ex, ey);
+
+    // Extraction beacon halo when unlocked
     if (unlocked) {
-      ctx.fillStyle = `rgba(56, 211, 159, ${0.24 + pulse * 0.22})`;
+      const r = 30 + pulse * 8;
+      const grad = ctx.createRadialGradient(0, 0, 6, 0, 0, r);
+      grad.addColorStop(0, `rgba(72, 240, 178, ${0.42 + pulse * 0.2})`);
+      grad.addColorStop(1, "rgba(72, 240, 178, 0)");
+      ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(0, 0, 26 + pulse * 5, 0, Math.PI * 2);
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
+
+      // Expanding extraction pulse ring
+      const ringPhase = (elapsed * 1.1) % 1;
+      ctx.strokeStyle = `rgba(110, 255, 203, ${0.55 * (1 - ringPhase)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22 + ringPhase * 22, 0, Math.PI * 2);
+      ctx.stroke();
     }
-    ctx.fillStyle = unlocked ? "#1d8c65" : "#444c5e";
-    ctx.strokeStyle = unlocked ? "#6effcb" : "#272c38";
-    ctx.lineWidth = 3;
+
+    // Doorway frame
+    ctx.fillStyle = "#161b26";
+    ctx.strokeStyle = unlocked ? "#6effcb" : "#3a4358";
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.roundRect(-20, -20, 40, 40, 8);
+    ctx.roundRect(-22, -22, 44, 44, 8);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = unlocked ? "#e9fff6" : "#a5adbd";
-    ctx.font = "bold 10px Segoe UI, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("EXIT", 0, 1);
+    // Inner glowing escape portal visible as sliding doors open
+    if (unlocked || exitOpenAnim > 0) {
+      const portalGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 20);
+      portalGrad.addColorStop(0, "#b8ffe6");
+      portalGrad.addColorStop(0.55, "#23a877");
+      portalGrad.addColorStop(1, "#0d4a34");
+      ctx.fillStyle = portalGrad;
+      ctx.beginPath();
+      ctx.roundRect(-19, -19, 38, 38, 6);
+      ctx.fill();
+    }
+
+    // Sliding steel double doors
+    const slide = exitOpenAnim * 16;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(-19, -19, 38, 38, 6);
+    ctx.clip();
+
+    // Left door panel
+    ctx.fillStyle = unlocked ? "#2c5e4f" : "#3f4759";
+    ctx.fillRect(-19 - slide, -19, 19, 38);
+    // Right door panel
+    ctx.fillRect(slide, -19, 19, 38);
+
+    // Caution stripes on locked doors
+    if (!unlocked) {
+      ctx.fillStyle = "rgba(229, 185, 92, 0.22)";
+      for (let i = -24; i < 40; i += 10) {
+        ctx.beginPath();
+        ctx.moveTo(i, -19);
+        ctx.lineTo(i + 5, -19);
+        ctx.lineTo(i - 9, 19);
+        ctx.lineTo(i - 14, 19);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Center seam
+      ctx.strokeStyle = "#1d222e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -19);
+      ctx.lineTo(0, 19);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Center padlock (locked) or EXIT label (unlocked)
+    if (!unlocked) {
+      ctx.fillStyle = "#cfa14e";
+      ctx.strokeStyle = "#1f180b";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(-6, -1, 12, 10, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "#e8c26d";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, -1, 4, Math.PI, 0);
+      ctx.stroke();
+
+      // Remaining count badge above locked exit
+      const tag = `${remaining} LEFT`;
+      ctx.font = "bold 8.5px Segoe UI, sans-serif";
+      const tw = ctx.measureText(tag).width + 10;
+      ctx.fillStyle = "rgba(15, 18, 26, 0.85)";
+      ctx.strokeStyle = "rgba(165, 175, 195, 0.5)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(-tw / 2, -36, tw, 13, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#c9d1e0";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(tag, 0, -29.5);
+    } else {
+      ctx.fillStyle = "#eafff7";
+      ctx.font = "bold 9.5px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("EXIT", 0, 1);
+
+      // Floating ESCAPE badge above open door
+      const tag = exitProgress > 0.02 ? `ESCAPING ${Math.round(exitProgress * 100)}%` : "ESCAPE! · [F]";
+      ctx.font = "bold 8.5px Segoe UI, sans-serif";
+      const tw = ctx.measureText(tag).width + 12;
+      ctx.fillStyle = "rgba(10, 32, 24, 0.90)";
+      ctx.strokeStyle = "rgba(110, 255, 203, 0.8)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(-tw / 2, -38 - pulse * 2, tw, 14, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#9effdc";
+      ctx.fillText(tag, 0, -31 - pulse * 2);
+    }
+
+    // Extraction radial progress ring
+    if (exitProgress > 0.01) {
+      ctx.strokeStyle = "rgba(10, 26, 20, 0.7)";
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 29, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#6effcb";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 29, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * exitProgress);
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
 
