@@ -91,6 +91,20 @@ body {
   letter-spacing: 2px;
 }
 
+#hud-dash {
+  color: var(--gold-bright);
+  letter-spacing: 2px;
+}
+
+#hud-time.warn {
+  color: #ffbd5c;
+}
+
+#hud-time.danger {
+  color: var(--red);
+  animation: alarmPulse 0.55s ease-in-out infinite;
+}
+
 .alarm-pill {
   display: inline-flex;
   align-items: center;

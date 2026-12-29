@@ -14,6 +14,7 @@
   const hudAlarm = document.getElementById("hud-alarm");
   const hudAlarmText = document.getElementById("hud-alarm-text");
   const hudSmoke = document.getElementById("hud-smoke");
+  const hudDash = document.getElementById("hud-dash");
   const hudTime = document.getElementById("hud-time");
   const statusTip = document.getElementById("status-tip");
   const banner = document.getElementById("banner");
@@ -359,8 +360,18 @@
     hudSmoke.textContent =
       player && player.smokeCharges > 0
         ? "● ".repeat(player.smokeCharges).trim()
-        : "—";
-    hudTime.textContent = formatTime(levelTime);
+        : "EMPTY";
+    if (hudDash) {
+      hudDash.textContent =
+        player && player.dashCharges > 0
+          ? "◆ ".repeat(player.dashCharges).trim()
+          : "EMPTY";
+    }
+    const timeLimit = level && level.timeLimit ? level.timeLimit : 90;
+    const timeLeft = Math.max(0, timeLimit - levelTime);
+    hudTime.textContent = formatTime(timeLeft);
+    hudTime.classList.toggle("warn", timeLeft <= 25 && timeLeft > 12);
+    hudTime.classList.toggle("danger", timeLeft <= 12);
 
     if (hudAlarm && hudAlarmText) {
       hudAlarm.className = `alarm-pill ${alarmState}`;
@@ -411,7 +422,9 @@
       targetAngle: 0,
       facing: "right",
       smokeCharges: level.smokeCharges,
+      dashCharges: level.dashCharges !== undefined ? level.dashCharges : 2,
       stamina: 1,
+      exhausted: false,
       dashTimer: 0,
       dashCooldown: 0,
       dashDir: { x: 1, y: 0 },
@@ -456,6 +469,7 @@
     chimes = (level.chimes || []).map((c) => ({
       x: c.x * TILE,
       y: c.y * TILE,
+      usesLeft: c.uses !== undefined ? c.uses : (level.chimeUses !== undefined ? level.chimeUses : 1),
       cooldown: 0,
     }));
 
@@ -557,7 +571,11 @@
   }
 
   function dropSmoke() {
-    if (mode !== "playing" || !player || player.smokeCharges <= 0) return;
+    if (mode !== "playing" || !player) return;
+    if (player.smokeCharges <= 0) {
+      showBanner("No smoke charges left!", 1.2);
+      return;
+    }
     player.smokeCharges--;
     smokeClouds.push({
       x: player.x,
@@ -587,6 +605,11 @@
 
   function triggerDash() {
     if (mode !== "playing" || !player || player.dashCooldown > 0 || player.dashTimer > 0) return;
+    if (player.dashCharges <= 0) {
+      showBanner("No dashes remaining!", 1.2);
+      return;
+    }
+    player.dashCharges--;
     const activeDir = directionStack[directionStack.length - 1] || player.facing;
     const vec = DIR_VECTORS[activeDir];
     player.dashDir = { x: vec.x, y: vec.y };
@@ -596,6 +619,7 @@
     player.dashCooldown = 1.6;
     spawnParticles(player.x, player.y, "#e5d5b0", 10);
     window.GameAudio.switchToggle();
+    updateHud();
   }
 
   // ---------- Input ----------
@@ -684,16 +708,25 @@
     if (mode !== "playing") return;
 
     levelTime += dt;
+    const timeLimit = level && level.timeLimit ? level.timeLimit : 90;
+    if (levelTime >= timeLimit) {
+      triggerCaught("Time expired — museum sealed on lockdown!");
+      return;
+    }
 
     // 1. Player 4-direction movement (last-key priority, smooth accel/decel, dash, sneak)
     if (player.dashCooldown > 0) player.dashCooldown = Math.max(0, player.dashCooldown - dt);
 
     const activeDir = directionStack[directionStack.length - 1] || null;
     const sneaking = !!(keys["KeyC"] || keys["ControlLeft"] || keys["ControlRight"]);
+    if (player.exhausted && player.stamina >= 0.32) {
+      player.exhausted = false;
+    }
     const sprinting =
       !sneaking &&
+      !player.exhausted &&
       !!(keys["ShiftLeft"] || keys["ShiftRight"]) &&
-      player.stamina > 0.05;
+      player.stamina > 0.02;
 
     let targetVx = 0;
     let targetVy = 0;
@@ -729,14 +762,17 @@
       player.vy += (targetVy - player.vy) * Math.min(1, dt * accel);
 
       if (sprinting) {
-        player.stamina = Math.max(0, player.stamina - dt * 0.55);
+        player.stamina = Math.max(0, player.stamina - dt * 0.65);
+        if (player.stamina <= 0.01) {
+          player.exhausted = true;
+        }
         player.dustTimer += dt;
         if (player.dustTimer >= 0.09) {
           player.dustTimer = 0;
           spawnParticles(player.x, player.y, "rgba(215,205,188,0.8)", 1);
         }
       } else {
-        player.stamina = Math.min(1, player.stamina + dt * 0.35);
+        player.stamina = Math.min(1, player.stamina + dt * 0.24);
       }
       player.stepTimer += dt * (sneaking ? 0.65 : sprinting ? 1.55 : 1);
     } else {
@@ -748,7 +784,7 @@
       player.vy *= Math.max(0, 1 - dt * decel);
       if (Math.abs(player.vx) < 2) player.vx = 0;
       if (Math.abs(player.vy) < 2) player.vy = 0;
-      player.stamina = Math.min(1, player.stamina + dt * 0.48);
+      player.stamina = Math.min(1, player.stamina + dt * 0.34);
     }
 
     // Smooth cardinal rotation
@@ -825,11 +861,17 @@
       }
     }
 
-    // 3b. Interactive bronze distraction chimes (press F nearby to lure nearest guard)
+    // 3b. Interactive bronze distraction chimes (strict limited rings per chime)
     for (const c of chimes) {
       if (c.cooldown > 0) c.cooldown = Math.max(0, c.cooldown - dt);
       const near = Math.hypot(player.x - c.x, player.y - c.y) < 38;
       if (c.cooldown <= 0 && near && keys["KeyF"]) {
+        if (c.usesLeft <= 0) {
+          c.cooldown = 1.2;
+          showBanner("Chime depleted!", 1.2);
+          continue;
+        }
+        c.usesLeft--;
         c.cooldown = 5.0;
         soundWaves.push({ x: c.x, y: c.y, radius: 10, maxRadius: 230, life: 0.9, maxLife: 0.9 });
         spawnParticles(c.x, c.y, "#ffd97d", 14);
@@ -1742,7 +1784,8 @@
 
   function drawChimes() {
     for (const c of chimes) {
-      const ready = c.cooldown <= 0;
+      const depleted = c.usesLeft <= 0;
+      const ready = !depleted && c.cooldown <= 0;
       const near = player && Math.hypot(player.x - c.x, player.y - c.y) < 62;
 
       ctx.save();
@@ -1758,13 +1801,19 @@
       ctx.stroke();
 
       // Bell dome
-      ctx.fillStyle = ready ? "#ffd97d" : "#8c8270";
+      ctx.fillStyle = ready ? "#ffd97d" : "#706a60";
       ctx.beginPath();
       ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Cooldown arc
-      if (!ready) {
+      // Depleted / cooldown indicator
+      if (depleted) {
+        ctx.font = "bold 7px Segoe UI, sans-serif";
+        ctx.fillStyle = "#b5aba0";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("USED", 0, 19);
+      } else if (!ready) {
         const frac = 1 - c.cooldown / 5.0;
         ctx.strokeStyle = "#e5b95c";
         ctx.lineWidth = 2.2;
@@ -1772,7 +1821,7 @@
         ctx.arc(0, 0, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
         ctx.stroke();
       } else if (near) {
-        const tip = "RING · [F]";
+        const tip = `RING (${c.usesLeft}) · [F]`;
         ctx.font = "bold 8px Segoe UI, sans-serif";
         const tw = ctx.measureText(tip).width + 10;
         ctx.fillStyle = "rgba(12, 16, 26, 0.86)";
