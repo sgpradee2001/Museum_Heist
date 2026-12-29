@@ -374,19 +374,32 @@
     }));
 
     guards = level.guards.map((g) => {
-      const wp = g.waypoints.map((p) => ({ x: p.x * TILE, y: p.y * TILE }));
+      const wp = g.waypoints.map((p) => ({
+        x: p.x * TILE,
+        y: p.y * TILE,
+        pause: p.pause !== undefined ? p.pause : 0.25,
+        scan: !!p.scan,
+      }));
       const start = wp[0];
       const next = wp[1] || wp[0];
+      const startAngle = Math.atan2(next.y - start.y, next.x - start.x);
       return {
         x: start.x,
         y: start.y,
         radius: 14,
+        role: g.role || "patrol",
+        patrolMode: g.patrolMode || "loop",
+        scanAmount: g.scanAmount !== undefined ? g.scanAmount : 0.65,
         speed: g.speed,
         visionRange: g.visionRange,
         visionAngle: g.visionAngle,
         waypoints: wp,
-        wpIndex: 1 % wp.length,
-        angle: Math.atan2(next.y - start.y, next.x - start.x),
+        wpIndex: wp.length > 1 ? 1 : 0,
+        wpDir: 1,
+        angle: startAngle,
+        baseScanAngle: startAngle,
+        scanPhase: Math.random() * Math.PI * 2,
+        scanning: false,
         alert: 0, // 0..1
         state: "patrol", // patrol | suspicious | alert
         lastSeen: null,
@@ -774,14 +787,36 @@
 
       if (g.pauseTimer > 0 && g.state === "patrol") {
         g.pauseTimer -= dt;
+        // Look-around flashlight sweep when paused at a scan waypoint
+        if (g.scanning) {
+          g.scanPhase += dt * 3.1;
+          const desiredScan = g.baseScanAngle + Math.sin(g.scanPhase) * g.scanAmount;
+          let sdiff = desiredScan - g.angle;
+          while (sdiff > Math.PI) sdiff -= Math.PI * 2;
+          while (sdiff < -Math.PI) sdiff += Math.PI * 2;
+          g.angle += sdiff * Math.min(1, dt * 8);
+        }
       } else if (target) {
+        g.scanning = false;
         const tx = target.x - g.x;
         const ty = target.y - g.y;
         const td = Math.hypot(tx, ty);
         if (td < 8) {
           if (g.state === "patrol") {
-            g.wpIndex = (g.wpIndex + 1) % g.waypoints.length;
-            g.pauseTimer = 0.35;
+            const arrived = g.waypoints[g.wpIndex];
+            if (g.waypoints.length > 1) {
+              if (g.patrolMode === "pingpong") {
+                if (g.wpIndex === g.waypoints.length - 1) g.wpDir = -1;
+                else if (g.wpIndex === 0) g.wpDir = 1;
+                g.wpIndex += g.wpDir;
+              } else {
+                g.wpIndex = (g.wpIndex + 1) % g.waypoints.length;
+              }
+            }
+            g.pauseTimer = arrived.pause;
+            g.scanning = arrived.scan;
+            g.baseScanAngle = g.angle;
+            g.scanPhase = 0;
           }
         } else {
           const desiredAngle = Math.atan2(ty, tx);
@@ -1335,8 +1370,54 @@
     }
   }
 
+  function drawPatrolPaths() {
+    ctx.save();
+    for (const g of guards) {
+      if (g.waypoints.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(g.waypoints[0].x, g.waypoints[0].y);
+      for (let i = 1; i < g.waypoints.length; i++) {
+        ctx.lineTo(g.waypoints[i].x, g.waypoints[i].y);
+      }
+      if (g.patrolMode !== "pingpong") {
+        ctx.closePath();
+      }
+      ctx.setLineDash([5, 7]);
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle =
+        g.role === "captain"
+          ? "rgba(255, 196, 107, 0.22)"
+          : g.role === "sentry"
+          ? "rgba(110, 210, 225, 0.20)"
+          : "rgba(235, 230, 215, 0.16)";
+      ctx.stroke();
+
+      // Tiny dots at scan vantage points
+      ctx.setLineDash([]);
+      for (const p of g.waypoints) {
+        if (!p.scan) continue;
+        ctx.fillStyle = "rgba(255, 220, 130, 0.26)";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   function drawGuards() {
     for (const g of guards) {
+      // Subtle radial alert meter when suspicious/alert
+      if (g.alert > 0.04) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(g.x, g.y, g.radius + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * g.alert);
+        ctx.strokeStyle = g.state === "alert" ? "#ff4c62" : "#ffae42";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.translate(g.x, g.y);
 
@@ -1347,10 +1428,24 @@
       ctx.fill();
 
       ctx.rotate(g.angle);
+
+      const bodyColor =
+        g.role === "captain"
+          ? "#3b2333"
+          : g.role === "sentry"
+          ? "#1e4b59"
+          : "#25385e";
+      const trimColor =
+        g.role === "captain"
+          ? "#e5b95c"
+          : g.role === "sentry"
+          ? "#6fd6e8"
+          : "#10192b";
+
       // body
-      ctx.fillStyle = "#25385e";
-      ctx.strokeStyle = "#10192b";
-      ctx.lineWidth = 2;
+      ctx.fillStyle = bodyColor;
+      ctx.strokeStyle = trimColor;
+      ctx.lineWidth = g.role === "patrol" ? 2 : 2.3;
       ctx.beginPath();
       ctx.arc(0, 0, g.radius, 0, Math.PI * 2);
       ctx.fill();
@@ -1361,7 +1456,7 @@
       ctx.fillRect(g.radius - 4, -3, 7, 6);
 
       // cap visor
-      ctx.fillStyle = "#162440";
+      ctx.fillStyle = "#141d2f";
       ctx.beginPath();
       ctx.arc(2, 0, 8, -Math.PI * 0.55, Math.PI * 0.55);
       ctx.fill();
@@ -1437,6 +1532,7 @@
     }
 
     drawFloorAndWalls();
+    drawPatrolPaths();
     drawSwitches();
     drawExit();
     drawLasers();

@@ -8,7 +8,7 @@
 window.MUSEUM_LEVELS = [
   {
     name: "Wing 1: The Atrium",
-    parTime: 28,
+    parTime: 30,
     smokeCharges: 2,
     rooms: [
       { label: "WEST HALL", x: 2.5, y: 5.5 },
@@ -38,25 +38,53 @@ window.MUSEUM_LEVELS = [
     ],
     guards: [
       {
-        speed: 90,
-        visionRange: 170,
-        visionAngle: Math.PI / 3.4,
-        waypoints: [
-          { x: 6.5, y: 1.5 },
-          { x: 13.5, y: 1.5 },
-          { x: 13.5, y: 4.5 },
-          { x: 6.5, y: 4.5 },
-        ],
-      },
-      {
+        // Creative outer-to-inner north sweep around marble pillars
+        role: "captain",
+        patrolMode: "loop",
         speed: 88,
         visionRange: 170,
         visionAngle: Math.PI / 3.4,
+        scanAmount: 0.72,
         waypoints: [
-          { x: 13.5, y: 10.5 },
+          { x: 6.5, y: 1.5, pause: 0.55 },
+          { x: 13.5, y: 1.5, pause: 0.55 },
+          { x: 13.5, y: 3.5 },
+          { x: 10.0, y: 3.5, pause: 0.65, scan: true },
+          { x: 6.5, y: 3.5 },
+        ],
+      },
+      {
+        // Creative south figure-8 / zig-zag weaving between pillars
+        role: "patrol",
+        patrolMode: "loop",
+        speed: 84,
+        visionRange: 165,
+        visionAngle: Math.PI / 3.5,
+        scanAmount: 0.55,
+        waypoints: [
           { x: 6.5, y: 10.5 },
+          { x: 13.5, y: 10.5, pause: 0.45 },
+          { x: 13.5, y: 8.5 },
+          { x: 10.0, y: 8.5, pause: 0.5, scan: true },
+          { x: 6.5, y: 8.5 },
           { x: 6.5, y: 7.5 },
           { x: 13.5, y: 7.5 },
+          { x: 13.5, y: 8.5 },
+          { x: 10.0, y: 8.5 },
+          { x: 6.5, y: 8.5 },
+        ],
+      },
+      {
+        // East Gallery Sentry pacing north-south past the Ruby Vase
+        role: "sentry",
+        patrolMode: "pingpong",
+        speed: 78,
+        visionRange: 160,
+        visionAngle: Math.PI / 3.6,
+        scanAmount: 0.85,
+        waypoints: [
+          { x: 16.5, y: 3.5, pause: 0.9, scan: true },
+          { x: 16.5, y: 8.5, pause: 0.9, scan: true },
         ],
       },
     ],
@@ -65,7 +93,7 @@ window.MUSEUM_LEVELS = [
   },
   {
     name: "Wing 2: The Laser Gallery",
-    parTime: 38,
+    parTime: 40,
     smokeCharges: 2,
     rooms: [
       { label: "PORTRAIT WING", x: 3, y: 2.5 },
@@ -103,43 +131,56 @@ window.MUSEUM_LEVELS = [
     ],
     guards: [
       {
-        speed: 98,
+        // Laser Hall Sentry pacing between both laser barriers and scanning corridors
+        role: "captain",
+        patrolMode: "pingpong",
+        speed: 96,
         visionRange: 175,
-        visionAngle: Math.PI / 3.3,
+        visionAngle: Math.PI / 3.2,
+        scanAmount: 0.9,
         waypoints: [
-          { x: 7.0, y: 4.5 },
-          { x: 13.0, y: 4.5 },
-          { x: 13.0, y: 5.5 },
-          { x: 7.0, y: 5.5 },
+          { x: 7.2, y: 4.5, pause: 0.55, scan: true },
+          { x: 10.0, y: 4.5 },
+          { x: 12.8, y: 4.5, pause: 0.55, scan: true },
+          { x: 12.8, y: 5.5 },
+          { x: 7.2, y: 5.5 },
         ],
       },
       {
-        speed: 95,
-        visionRange: 172,
+        // East Relic Archive loop dipping into the corridor and back
+        role: "patrol",
+        patrolMode: "loop",
+        speed: 92,
+        visionRange: 170,
         visionAngle: Math.PI / 3.3,
+        scanAmount: 0.6,
         waypoints: [
-          { x: 18.5, y: 1.5 },
-          { x: 15.0, y: 1.5 },
-          { x: 15.0, y: 10.5 },
-          { x: 18.5, y: 10.5 },
+          { x: 18.5, y: 1.5, pause: 0.45, scan: true },
+          { x: 15.5, y: 1.5 },
+          { x: 15.5, y: 5.5, pause: 0.4 },
+          { x: 15.5, y: 10.5 },
+          { x: 18.5, y: 10.5, pause: 0.45, scan: true },
         ],
       },
       {
+        // South Carpet Sweeper protecting the blue terminal switch
+        role: "sentry",
+        patrolMode: "pingpong",
         speed: 86,
-        visionRange: 160,
-        visionAngle: Math.PI / 3.6,
+        visionRange: 168,
+        visionAngle: Math.PI / 3.4,
+        scanAmount: 0.75,
         waypoints: [
-          { x: 1.5, y: 10.5 },
-          { x: 5.5, y: 10.5 },
-          { x: 5.5, y: 7.5 },
-          { x: 1.5, y: 7.5 },
+          { x: 1.5, y: 10.5, pause: 0.6, scan: true },
+          { x: 6.5, y: 10.5 },
+          { x: 13.5, y: 10.5, pause: 0.6, scan: true },
         ],
       },
     ],
   },
   {
     name: "Wing 3: The Grand Vault",
-    parTime: 46,
+    parTime: 48,
     smokeCharges: 3,
     rooms: [
       { label: "WEST CORRIDOR", x: 3.0, y: 5.5 },
@@ -179,47 +220,64 @@ window.MUSEUM_LEVELS = [
     ],
     guards: [
       {
-        speed: 102,
-        visionRange: 178,
-        visionAngle: Math.PI / 3.2,
-        waypoints: [
-          { x: 5.5, y: 5.2 },
-          { x: 5.5, y: 1.5 },
-          { x: 8.5, y: 1.5 },
-          { x: 8.5, y: 2.5 },
-        ],
-      },
-      {
-        speed: 102,
-        visionRange: 178,
-        visionAngle: Math.PI / 3.2,
-        waypoints: [
-          { x: 14.5, y: 5.2 },
-          { x: 14.5, y: 1.5 },
-          { x: 11.5, y: 1.5 },
-          { x: 11.5, y: 2.5 },
-        ],
-      },
-      {
+        // West Wing creative corridor weaver (ping-pong with look-around stops)
+        role: "patrol",
+        patrolMode: "pingpong",
         speed: 98,
         visionRange: 172,
-        visionAngle: Math.PI / 3.3,
+        visionAngle: Math.PI / 3.2,
+        scanAmount: 0.7,
         waypoints: [
-          { x: 1.5, y: 8.5 },
-          { x: 6.5, y: 8.5 },
-          { x: 6.5, y: 10.5 },
+          { x: 5.5, y: 5.2, pause: 0.5, scan: true },
+          { x: 1.5, y: 5.2 },
+          { x: 1.5, y: 3.5 },
+          { x: 4.5, y: 3.5 },
+          { x: 4.5, y: 1.5, pause: 0.5, scan: true },
+        ],
+      },
+      {
+        // East Wing mirrored corridor weaver
+        role: "patrol",
+        patrolMode: "pingpong",
+        speed: 98,
+        visionRange: 172,
+        visionAngle: Math.PI / 3.2,
+        scanAmount: 0.7,
+        waypoints: [
+          { x: 14.5, y: 5.2, pause: 0.5, scan: true },
+          { x: 18.5, y: 5.2 },
+          { x: 18.5, y: 3.5 },
+          { x: 15.5, y: 3.5 },
+          { x: 15.5, y: 1.5, pause: 0.5, scan: true },
+        ],
+      },
+      {
+        // Vault Door Captain pacing right in front of the vault threshold
+        role: "captain",
+        patrolMode: "pingpong",
+        speed: 92,
+        visionRange: 178,
+        visionAngle: Math.PI / 3.1,
+        scanAmount: 0.95,
+        waypoints: [
+          { x: 7.5, y: 7.5, pause: 0.65, scan: true },
+          { x: 12.5, y: 7.5, pause: 0.65, scan: true },
+        ],
+      },
+      {
+        // South Carpet Runner sweeping the lower escape lane
+        role: "sentry",
+        patrolMode: "loop",
+        speed: 95,
+        visionRange: 170,
+        visionAngle: Math.PI / 3.3,
+        scanAmount: 0.6,
+        waypoints: [
           { x: 1.5, y: 10.5 },
-        ],
-      },
-      {
-        speed: 98,
-        visionRange: 172,
-        visionAngle: Math.PI / 3.3,
-        waypoints: [
-          { x: 18.5, y: 8.5 },
-          { x: 13.5, y: 8.5 },
-          { x: 13.5, y: 10.5 },
+          { x: 10.0, y: 10.5, pause: 0.45, scan: true },
           { x: 18.5, y: 10.5 },
+          { x: 13.5, y: 9.5 },
+          { x: 6.5, y: 9.5 },
         ],
       },
     ],
