@@ -71,9 +71,18 @@
     overlayClear.classList.toggle("hidden", active !== "clear");
   }
 
+  function tileAt(tx, ty) {
+    if (tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) return "#";
+    return level.map[ty][tx];
+  }
+
   function isWallTile(tx, ty) {
-    if (tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) return true;
-    return level.map[ty][tx] === "#";
+    const ch = tileAt(tx, ty);
+    return ch === "#" || ch === "P";
+  }
+
+  function isSolidStructure(tx, ty) {
+    return tileAt(tx, ty) === "#";
   }
 
   function isSolidAt(x, y) {
@@ -595,37 +604,329 @@
   }
 
   // ---------- Render ----------
+  function tileHash(x, y) {
+    return ((x * 37 + y * 91) ^ (x * 13)) >>> 0;
+  }
+
+  function drawPaintingOnWall(px, py, hash) {
+    const palettes = [
+      ["#2e4d6b", "#e8c26d", "#d96b52"],
+      ["#3a5a40", "#d4a373", "#faedcd"],
+      ["#5c2c44", "#e5b95c", "#f4d6cc"],
+      ["#283655", "#7bdff2", "#ffd166"],
+    ];
+    const pal = palettes[hash % palettes.length];
+    const fx = px + 11;
+    const fy = py + 23;
+    const fw = 26;
+    const fh = 16;
+
+    // Warm gallery spotlight cast down onto the painting and floor
+    const spot = ctx.createRadialGradient(px + TILE / 2, py + TILE + 6, 3, px + TILE / 2, py + TILE + 8, 34);
+    spot.addColorStop(0, "rgba(255, 224, 150, 0.28)");
+    spot.addColorStop(1, "rgba(255, 224, 150, 0)");
+    ctx.fillStyle = spot;
+    ctx.beginPath();
+    ctx.arc(px + TILE / 2, py + TILE + 8, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brass lamp above painting
+    ctx.fillStyle = "#d9b15f";
+    ctx.fillRect(px + 18, py + 19, 12, 2.5);
+
+    // Gold frame
+    ctx.fillStyle = "#c99b42";
+    ctx.fillRect(fx - 2, fy - 2, fw + 4, fh + 4);
+    ctx.fillStyle = "#6e4e18";
+    ctx.fillRect(fx - 1, fy - 1, fw + 2, fh + 2);
+
+    // Canvas art
+    ctx.fillStyle = pal[0];
+    ctx.fillRect(fx, fy, fw, fh);
+    if (hash % 3 === 0) {
+      // Landscape motif
+      ctx.fillStyle = pal[1];
+      ctx.beginPath();
+      ctx.arc(fx + 19, fy + 5, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = pal[2];
+      ctx.beginPath();
+      ctx.moveTo(fx, fy + fh);
+      ctx.lineTo(fx + 9, fy + 7);
+      ctx.lineTo(fx + 17, fy + 12);
+      ctx.lineTo(fx + fw, fy + 6);
+      ctx.lineTo(fx + fw, fy + fh);
+      ctx.closePath();
+      ctx.fill();
+    } else if (hash % 3 === 1) {
+      // Abstract geometric
+      ctx.fillStyle = pal[1];
+      ctx.fillRect(fx + 3, fy + 3, 8, 10);
+      ctx.fillStyle = pal[2];
+      ctx.beginPath();
+      ctx.arc(fx + 18, fy + 8, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Classic bust / arch silhouette
+      ctx.fillStyle = pal[2];
+      ctx.fillRect(fx + 6, fy + 2, 14, 12);
+      ctx.fillStyle = pal[1];
+      ctx.beginPath();
+      ctx.arc(fx + 13, fy + 7, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(fx + 9, fy + 10, 8, 4);
+    }
+  }
+
+  function drawSconce(px, py) {
+    const cx = px + TILE / 2;
+    const cy = py + 29;
+    const glow = ctx.createRadialGradient(cx, cy + 4, 2, cx, cy + 8, 30);
+    glow.addColorStop(0, "rgba(255, 222, 140, 0.32)");
+    glow.addColorStop(1, "rgba(255, 222, 140, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy + 8, 30, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#c99b42";
+    ctx.fillRect(cx - 2, cy - 2, 4, 6);
+    ctx.fillStyle = "#fff1c2";
+    ctx.beginPath();
+    ctx.arc(cx, cy - 2, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawColumn(px, py) {
+    const cx = px + TILE / 2;
+    const cy = py + TILE / 2;
+
+    // Ground drop shadow
+    ctx.fillStyle = "rgba(12, 15, 24, 0.28)";
+    ctx.beginPath();
+    ctx.ellipse(cx + 5, cy + 7, 19, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Square marble plinth base
+    ctx.fillStyle = "#8a8275";
+    ctx.fillRect(px + 6, py + 6, TILE - 12, TILE - 12);
+    ctx.strokeStyle = "#5c564d";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(px + 6.5, py + 6.5, TILE - 13, TILE - 13);
+
+    // Fluted column body
+    const grad = ctx.createRadialGradient(cx - 5, cy - 6, 2, cx, cy, 18);
+    grad.addColorStop(0, "#f5efe2");
+    grad.addColorStop(0.55, "#d8cfbe");
+    grad.addColorStop(1, "#9a907f");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 15.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brass collar ring
+    ctx.strokeStyle = "#b88a3d";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 11.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Top cap medallion
+    ctx.fillStyle = "#e6dece";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   function drawFloorAndWalls() {
+    // Pass 1: Floors & carpets
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
         const px = x * TILE;
         const py = y * TILE;
-        if (level.map[y][x] === "#") {
-          ctx.fillStyle = "#202737";
-          ctx.fillRect(px, py, TILE, TILE);
-          // subtle top bevel
-          ctx.fillStyle = "#2c364d";
-          ctx.fillRect(px, py, TILE, 5);
-          ctx.strokeStyle = "#161b26";
-          ctx.lineWidth = 1;
-          ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
-        } else {
-          const checker = (x + y) % 2 === 0;
-          ctx.fillStyle = checker ? "#d8d1c2" : "#cec6b5";
-          ctx.fillRect(px, py, TILE, TILE);
-          // subtle marble grid line
-          ctx.strokeStyle = "rgba(70, 62, 50, 0.08)";
-          ctx.lineWidth = 1;
-          ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
+        const ch = tileAt(x, y);
 
-          // soft drop shadow if wall directly above
-          if (y > 0 && level.map[y - 1][x] === "#") {
-            ctx.fillStyle = "rgba(12, 16, 24, 0.22)";
-            ctx.fillRect(px, py, TILE, 10);
+        if (ch === "#") continue;
+
+        if (ch === ",") {
+          // Velvet crimson corridor carpet
+          const alt = (x + y) % 2 === 0;
+          ctx.fillStyle = alt ? "#7a2333" : "#731f2f";
+          ctx.fillRect(px, py, TILE, TILE);
+
+          // Subtle woven diamond motif in center
+          ctx.strokeStyle = "rgba(232, 188, 102, 0.14)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(px + TILE / 2, py + 12);
+          ctx.lineTo(px + TILE - 12, py + TILE / 2);
+          ctx.lineTo(px + TILE / 2, py + TILE - 12);
+          ctx.lineTo(px + 12, py + TILE / 2);
+          ctx.closePath();
+          ctx.stroke();
+
+          // Gold woven runner border along edges meeting non-carpet tiles
+          const topDiff = tileAt(x, y - 1) !== ",";
+          const botDiff = tileAt(x, y + 1) !== ",";
+          const leftDiff = tileAt(x - 1, y) !== ",";
+          const rightDiff = tileAt(x + 1, y) !== ",";
+          ctx.fillStyle = "#cfa14e";
+          if (topDiff && !isSolidStructure(x, y - 1)) ctx.fillRect(px, py, TILE, 3);
+          if (botDiff && !isSolidStructure(x, y + 1)) ctx.fillRect(px, py + TILE - 3, TILE, 3);
+          if (leftDiff && !isSolidStructure(x - 1, y)) ctx.fillRect(px, py, 3, TILE);
+          if (rightDiff && !isSolidStructure(x + 1, y)) ctx.fillRect(px + TILE - 3, py, 3, TILE);
+          // Thin inner gold line when adjacent to walls too
+          ctx.fillStyle = "rgba(229, 185, 92, 0.55)";
+          if (topDiff && isSolidStructure(x, y - 1)) ctx.fillRect(px, py + 3, TILE, 1.5);
+          if (botDiff && isSolidStructure(x, y + 1)) ctx.fillRect(px, py + TILE - 4.5, TILE, 1.5);
+          if (leftDiff && isSolidStructure(x - 1, y)) ctx.fillRect(px + 3, py, 1.5, TILE);
+          if (rightDiff && isSolidStructure(x + 1, y)) ctx.fillRect(px + TILE - 4.5, py, 1.5, TILE);
+        } else if (ch === ":") {
+          // Warm gallery hardwood parquet
+          ctx.fillStyle = (x + y) % 2 === 0 ? "#b89062" : "#ae8659";
+          ctx.fillRect(px, py, TILE, TILE);
+          ctx.fillStyle = "rgba(65, 42, 20, 0.16)";
+          for (let p = 8; p < TILE; p += 12) {
+            ctx.fillRect(px, py + p, TILE, 1);
+          }
+          ctx.strokeStyle = "rgba(65, 42, 20, 0.14)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
+        } else if (ch === "v") {
+          // Brushed slate reinforced vault floor
+          const alt = (x + y) % 2 === 0;
+          ctx.fillStyle = alt ? "#7f8a99" : "#758090";
+          ctx.fillRect(px, py, TILE, TILE);
+          ctx.strokeStyle = "rgba(32, 40, 52, 0.25)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
+          // Corner rivets
+          ctx.fillStyle = "rgba(220, 230, 242, 0.35)";
+          ctx.fillRect(px + 4, py + 4, 2, 2);
+          ctx.fillRect(px + TILE - 6, py + 4, 2, 2);
+          ctx.fillRect(px + 4, py + TILE - 6, 2, 2);
+          ctx.fillRect(px + TILE - 6, py + TILE - 6, 2, 2);
+        } else {
+          // Classic light marble lobby/atrium (also base beneath pillars)
+          const checker = (x + y) % 2 === 0;
+          ctx.fillStyle = checker ? "#dbd4c5" : "#d0c8b7";
+          ctx.fillRect(px, py, TILE, TILE);
+          // Subtle diagonal marble vein
+          ctx.strokeStyle = "rgba(120, 110, 95, 0.11)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(px + ((x * 7) % 16), py + 4);
+          ctx.lineTo(px + TILE - ((y * 5) % 14), py + TILE - 6);
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(70, 62, 50, 0.10)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
+        }
+
+        // Soft cast drop shadow from walls above or to the left
+        if (isSolidStructure(x, y - 1)) {
+          const sGrad = ctx.createLinearGradient(px, py, px, py + 16);
+          sGrad.addColorStop(0, "rgba(10, 14, 22, 0.34)");
+          sGrad.addColorStop(1, "rgba(10, 14, 22, 0)");
+          ctx.fillStyle = sGrad;
+          ctx.fillRect(px, py, TILE, 16);
+        }
+        if (isSolidStructure(x - 1, y)) {
+          const sGrad = ctx.createLinearGradient(px, py, px + 10, py);
+          sGrad.addColorStop(0, "rgba(10, 14, 22, 0.22)");
+          sGrad.addColorStop(1, "rgba(10, 14, 22, 0)");
+          ctx.fillStyle = sGrad;
+          ctx.fillRect(px, py, 10, TILE);
+        }
+      }
+    }
+
+    // Pass 2: Subtle inlaid room labels on the floor
+    if (level.rooms) {
+      ctx.save();
+      ctx.font = "bold 10px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const r of level.rooms) {
+        const rx = r.x * TILE;
+        const ry = r.y * TILE;
+        ctx.fillStyle = "rgba(255, 245, 220, 0.26)";
+        ctx.fillText(r.label, rx, ry);
+      }
+      ctx.restore();
+    }
+
+    // Pass 3: 2.5D architectural walls and marble columns
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const px = x * TILE;
+        const py = y * TILE;
+        const ch = tileAt(x, y);
+
+        if (ch === "P") {
+          drawColumn(px, py);
+          continue;
+        }
+        if (ch !== "#") continue;
+
+        const floorBelow = !isSolidStructure(x, y + 1);
+        const wallAbove = isSolidStructure(x, y - 1);
+        const wallLeft = isSolidStructure(x - 1, y);
+        const wallRight = isSolidStructure(x + 1, y);
+
+        // Wall top cornice cap
+        ctx.fillStyle = "#1c2333";
+        ctx.fillRect(px, py, TILE, TILE);
+
+        // Raised interior crown molding panel on top face
+        const insetTop = wallAbove ? 0 : 4;
+        const insetBot = floorBelow ? 26 : wallBelowInset(x, y);
+        const insetLeft = wallLeft ? 0 : 4;
+        const insetRight = wallRight ? 0 : 4;
+        ctx.fillStyle = "#263046";
+        ctx.fillRect(
+          px + insetLeft,
+          py + insetTop,
+          TILE - insetLeft - insetRight,
+          TILE - insetTop - insetBot
+        );
+
+        // Outer stone rim edges where wall meets open air
+        ctx.fillStyle = "#485673";
+        if (!wallAbove) ctx.fillRect(px, py, TILE, 3);
+        if (!wallLeft) ctx.fillRect(px, py, 3, TILE);
+        if (!wallRight) ctx.fillRect(px + TILE - 3, py, 3, TILE);
+
+        // 2.5D vertical front face when looking south into a room/corridor
+        if (floorBelow) {
+          ctx.fillStyle = "#313c54";
+          ctx.fillRect(px, py + 20, TILE, TILE - 20);
+          // Brass dado trim stripe
+          ctx.fillStyle = "#b58b3d";
+          ctx.fillRect(px, py + 20, TILE, 2);
+          // Baseboard molding
+          ctx.fillStyle = "#1a202e";
+          ctx.fillRect(px, py + TILE - 5, TILE, 5);
+          ctx.fillStyle = "#6c7a96";
+          ctx.fillRect(px, py + TILE - 6, TILE, 1);
+
+          // Deterministically mount framed gallery paintings or sconces on interior south faces
+          if (y < ROWS - 1) {
+            const h = tileHash(x, y);
+            const isInteriorWall = y >= 0 && x > 0 && x < COLS - 1;
+            if (isInteriorWall && h % 5 === 1) {
+              drawPaintingOnWall(px, py, h);
+            } else if (isInteriorWall && h % 7 === 3) {
+              drawSconce(px, py);
+            }
           }
         }
       }
     }
+  }
+
+  function wallBelowInset(x, y) {
+    return isSolidStructure(x, y + 1) ? 0 : 4;
   }
 
   function drawExit() {
