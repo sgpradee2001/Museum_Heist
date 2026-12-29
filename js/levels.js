@@ -8,8 +8,15 @@
 window.MUSEUM_LEVELS = [
   {
     name: "Wing 1: The Atrium",
-    parTime: 30,
-    smokeCharges: 2,
+    guided: true,
+    parTime: 34,
+    smokeCharges: 3,
+    hints: [
+      { x: 2.8, y: 9.2, text: "WASD / ↑↓←→ Move" },
+      { x: 8.5, y: 9.5, text: "Cover behind pillars" },
+      { x: 10.0, y: 5.5, text: "[C] Sneak · [Space] Smoke" },
+      { x: 17.5, y: 3.1, text: "EXIT unlocks at 3/3" },
+    ],
     rooms: [
       { label: "WEST HALL", x: 2.5, y: 5.5 },
       { label: "GRAND ATRIUM", x: 10, y: 5.5 },
@@ -52,9 +59,9 @@ window.MUSEUM_LEVELS = [
         // Creative outer-to-inner north sweep around marble pillars
         role: "captain",
         patrolMode: "loop",
-        speed: 88,
-        visionRange: 170,
-        visionAngle: Math.PI / 3.4,
+        speed: 78,
+        visionRange: 156,
+        visionAngle: Math.PI / 3.5,
         scanAmount: 0.72,
         waypoints: [
           { x: 6.5, y: 1.5, pause: 0.55 },
@@ -68,9 +75,9 @@ window.MUSEUM_LEVELS = [
         // Creative south figure-8 / zig-zag weaving between pillars
         role: "patrol",
         patrolMode: "loop",
-        speed: 84,
-        visionRange: 165,
-        visionAngle: Math.PI / 3.5,
+        speed: 76,
+        visionRange: 152,
+        visionAngle: Math.PI / 3.6,
         scanAmount: 0.55,
         waypoints: [
           { x: 6.5, y: 10.5 },
@@ -89,9 +96,9 @@ window.MUSEUM_LEVELS = [
         // East Gallery Sentry pacing north-south past the Ruby Vase
         role: "sentry",
         patrolMode: "pingpong",
-        speed: 78,
-        visionRange: 160,
-        visionAngle: Math.PI / 3.6,
+        speed: 70,
+        visionRange: 148,
+        visionAngle: Math.PI / 3.7,
         scanAmount: 0.85,
         waypoints: [
           { x: 16.5, y: 3.5, pause: 0.9, scan: true },

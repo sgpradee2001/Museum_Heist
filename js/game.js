@@ -308,6 +308,47 @@
     }
   }
 
+  function getGuidedStepInfo() {
+    if (!level || !level.guided || !player) return null;
+    const collected = artifacts.filter((a) => a.collected).length;
+    const remaining = artifacts.filter((a) => !a.collected);
+    const nearArtifact = remaining.some((a) => Math.hypot(player.x - a.x, player.y - a.y) < 75);
+
+    if (collected === artifacts.length) {
+      return {
+        step: "STEP 4/4 · ESCAPE",
+        text: "Slip to the glowing green EXIT door & hold [F]",
+        color: "#6effcb",
+      };
+    }
+    if (nearArtifact) {
+      return {
+        step: `STEP ${collected + 1}/4 · STEAL`,
+        text: "Stand close or hold [F] to lift the glass case",
+        color: "#ffd97d",
+      };
+    }
+    if (collected === 0) {
+      return {
+        step: "STEP 1/4 · MOVE",
+        text: "Follow the golden trail with WASD / Arrows",
+        color: "#ffd97d",
+      };
+    }
+    if (collected === 1) {
+      return {
+        step: "STEP 2/4 · STEALTH",
+        text: "Use pillars for cover, [C] Sneak, or [Space] Smoke",
+        color: "#ffbd5c",
+      };
+    }
+    return {
+      step: "STEP 3/4 · FINAL TARGET",
+      text: `Grab ${remaining[0].name} to unlock the EXIT`,
+      color: "#ffd97d",
+    };
+  }
+
   function updateHud() {
     const collected = artifacts.filter((a) => a.collected).length;
     hudLevel.textContent = `${levelIndex + 1} / ${window.MUSEUM_LEVELS.length}`;
@@ -328,8 +369,11 @@
           : "STEALTH";
     }
 
+    const guided = getGuidedStepInfo();
     if (alarmState === "alarm") {
       statusTip.textContent = "ALARM ACTIVE! Break line of sight or drop smoke (Space)!";
+    } else if (guided) {
+      statusTip.textContent = `${guided.step}: ${guided.text}`;
     } else if (collected === artifacts.length) {
       statusTip.textContent = "EXIT unlocked! Head to the glowing green door.";
     } else if (switches.some((sw) => !sw.active)) {
@@ -1998,6 +2042,99 @@
     ctx.restore();
   }
 
+  function drawGuidedPath() {
+    if (!level || !level.guided || !player || mode !== "playing") return;
+    const remaining = artifacts.filter((a) => !a.collected);
+    let target = null;
+    let color = "rgba(255, 217, 125, 0.55)";
+
+    if (remaining.length > 0) {
+      let bestDist = Infinity;
+      for (const a of remaining) {
+        const d = Math.hypot(a.x - player.x, a.y - player.y);
+        if (d < bestDist) {
+          bestDist = d;
+          target = a;
+        }
+      }
+      if (bestDist < 68) return;
+    } else {
+      target = { x: level.exit.x * TILE, y: level.exit.y * TILE };
+      color = "rgba(110, 255, 203, 0.65)";
+      if (Math.hypot(target.x - player.x, target.y - player.y) < 68) return;
+    }
+    if (!target) return;
+
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([7, 11]);
+    ctx.lineDashOffset = -elapsed * 38;
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.lineTo(target.x, target.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawWorldHints() {
+    if (!level || !level.guided || !level.hints || mode !== "playing") return;
+    ctx.save();
+    ctx.font = "bold 9px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const h of level.hints) {
+      const hx = h.x * TILE;
+      const hy = h.y * TILE;
+      const w = ctx.measureText(h.text).width + 14;
+      ctx.fillStyle = "rgba(12, 16, 26, 0.68)";
+      ctx.strokeStyle = "rgba(255, 217, 125, 0.42)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(hx - w / 2, hy - 9, w, 18, 9);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#f9eab8";
+      ctx.fillText(h.text, hx, hy + 0.5);
+    }
+    ctx.restore();
+  }
+
+  function drawGuidedStepCard() {
+    if (!level || !level.guided || mode !== "playing") return;
+    const info = getGuidedStepInfo();
+    if (!info) return;
+
+    ctx.save();
+    ctx.font = "bold 10px Segoe UI, sans-serif";
+    const stepW = ctx.measureText(info.step).width;
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    const textW = ctx.measureText(info.text).width;
+    const boxW = Math.max(stepW, textW) + 28;
+    const boxH = 42;
+    const bx = 18;
+    const by = HEIGHT - boxH - 16;
+
+    ctx.fillStyle = "rgba(13, 17, 26, 0.84)";
+    ctx.strokeStyle = info.color;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.font = "bold 9.5px Segoe UI, sans-serif";
+    ctx.fillStyle = info.color;
+    ctx.fillText(info.step, bx + 12, by + 8);
+
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    ctx.fillStyle = "#f3efe6";
+    ctx.fillText(info.text, bx + 12, by + 22);
+    ctx.restore();
+  }
+
   function drawParticles() {
     for (const p of particles) {
       const alpha = Math.max(0, p.life / p.maxLife);
@@ -2023,17 +2160,20 @@
     drawFloorAndWalls();
     drawPatrolPaths();
     drawDirectionSigns();
+    drawGuidedPath();
     drawSwitches();
     drawExit();
     drawLasers();
     drawVisionCones();
     drawArtifacts();
     drawGuards();
+    drawWorldHints();
     drawPlayer();
     drawObjectiveArrow();
     drawSmokeClouds();
     drawAlarmBeacons();
     drawParticles();
+    drawGuidedStepCard();
 
     // Dynamic stealth / alarm vignette around the museum viewport
     const pulse = 0.5 + 0.5 * Math.sin(elapsed * 12);
