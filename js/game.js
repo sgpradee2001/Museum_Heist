@@ -374,6 +374,8 @@
       x: a.x * TILE,
       y: a.y * TILE,
       collected: false,
+      stealProgress: 0, // 0..1
+      stealing: false,
       bobOffset: Math.random() * Math.PI * 2,
     }));
 
@@ -726,23 +728,47 @@
       }
     }
 
-    // 5. Artifacts
+    // 5. Target artifact stealing mechanism (stand close or hold F for fast steal)
     let prevRemaining = artifacts.filter((a) => !a.collected).length;
+    const fastStealHeld = !!(keys["KeyF"]);
     for (const a of artifacts) {
-      if (!a.collected && Math.hypot(player.x - a.x, player.y - a.y) < 26) {
-        a.collected = true;
-        spawnParticles(a.x, a.y, a.color, 20);
-        window.GameAudio.pickup();
-        const left = artifacts.filter((item) => !item.collected).length;
-        if (left > 0) {
-          showBanner(`Stole ${a.name}!`, 1.4);
+      if (a.collected) {
+        a.stealing = false;
+        continue;
+      }
+      const distToArt = Math.hypot(player.x - a.x, player.y - a.y);
+      if (distToArt < 44) {
+        a.stealing = true;
+        const rate = fastStealHeld ? 1.55 : 0.92; // ~0.65s holding F, ~1.1s standing close
+        a.stealProgress = Math.min(1, a.stealProgress + dt * rate);
+
+        // Occasional subtle sparkle tick while lifting the glass case
+        if (Math.random() < dt * (fastStealHeld ? 10 : 6)) {
+          spawnParticles(a.x + (Math.random() - 0.5) * 18, a.y + (Math.random() - 0.5) * 18, "#fff2c2", 1);
         }
+
+        if (a.stealProgress >= 1) {
+          a.collected = true;
+          a.stealing = false;
+          a.stealProgress = 1;
+          spawnParticles(a.x, a.y, a.color, 22);
+          spawnParticles(a.x, a.y, "#d8f3ff", 12); // glass case shimmer burst
+          window.GameAudio.pickup();
+          const left = artifacts.filter((item) => !item.collected).length;
+          if (left > 0) {
+            showBanner(`Target stolen: ${a.name}!`, 1.7);
+          }
+        }
+      } else {
+        a.stealing = false;
+        // Gentle progress decay if you step away to dodge a guard
+        a.stealProgress = Math.max(0, a.stealProgress - dt * 0.5);
       }
     }
     const remaining = artifacts.filter((a) => !a.collected).length;
     if (prevRemaining > 0 && remaining === 0) {
       window.GameAudio.unlockExit();
-      showBanner("All loot secured! Escape through the EXIT!", 2.4);
+      showBanner("All targets secured! Escape through the EXIT!", 2.5);
     }
 
     // 6. Exit check
@@ -1329,9 +1355,9 @@
       ctx.save();
       ctx.translate(a.x, a.y);
 
-      // pedestal
-      ctx.fillStyle = "#5a2430";
-      ctx.strokeStyle = "#b88a3d";
+      // Velvet pedestal base
+      ctx.fillStyle = a.collected ? "#3d3338" : "#5a2430";
+      ctx.strokeStyle = a.collected ? "#6e655a" : "#b88a3d";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(0, 0, 18, 0, Math.PI * 2);
@@ -1340,15 +1366,17 @@
 
       if (!a.collected) {
         const bob = Math.sin(elapsed * 3.8 + a.bobOffset) * 2.5;
-        // golden spotlight halo
-        const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, 32);
-        grad.addColorStop(0, "rgba(255, 224, 130, 0.45)");
+        // Golden spotlight halo
+        const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, 34);
+        grad.addColorStop(0, "rgba(255, 224, 130, 0.48)");
         grad.addColorStop(1, "rgba(255, 224, 130, 0)");
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(0, 0, 32, 0, Math.PI * 2);
+        ctx.arc(0, 0, 34, 0, Math.PI * 2);
         ctx.fill();
 
+        // Draw target artifact icon
+        ctx.save();
         ctx.translate(0, bob);
         ctx.fillStyle = a.color;
         ctx.strokeStyle = "#fff7d6";
@@ -1381,6 +1409,76 @@
           ctx.fill();
           ctx.stroke();
         }
+        ctx.restore();
+
+        // Subtle glass display case reflection
+        ctx.strokeStyle = "rgba(215, 244, 255, 0.45)";
+        ctx.fillStyle = "rgba(200, 238, 255, 0.08)";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.roundRect(-14, -14, 28, 28, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(-10, -6);
+        ctx.lineTo(-4, -11);
+        ctx.stroke();
+
+        // Steal progress ring & target label
+        if (a.stealProgress > 0.01 || a.stealing) {
+          ctx.strokeStyle = "rgba(18, 22, 32, 0.65)";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 25, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = "#ffd97d";
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 25, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * a.stealProgress);
+          ctx.stroke();
+
+          const pct = Math.round(a.stealProgress * 100);
+          ctx.fillStyle = "rgba(15, 18, 26, 0.88)";
+          ctx.strokeStyle = "rgba(255, 217, 125, 0.7)";
+          ctx.lineWidth = 1;
+          const label = a.stealing ? `STEALING ${pct}%` : `${a.name}`;
+          ctx.font = "bold 9px Segoe UI, sans-serif";
+          const lw = ctx.measureText(label).width + 12;
+          ctx.beginPath();
+          ctx.roundRect(-lw / 2, -39, lw, 15, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#ffe59c";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(label, 0, -31.5);
+        } else if (player && Math.hypot(player.x - a.x, player.y - a.y) < 92) {
+          // Preview target name + fast-steal hint when approaching
+          const label = `${a.name} · [F]`;
+          ctx.font = "bold 9px Segoe UI, sans-serif";
+          const lw = ctx.measureText(label).width + 12;
+          ctx.fillStyle = "rgba(15, 18, 26, 0.80)";
+          ctx.strokeStyle = "rgba(229, 185, 92, 0.5)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(-lw / 2, -36, lw, 14, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#f5e3b0";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(label, 0, -29);
+        }
+      } else {
+        // Subtle "STOLEN" empty pedestal mark
+        ctx.fillStyle = "rgba(220, 210, 195, 0.25)";
+        ctx.font = "bold 7px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("EMPTY", 0, 0.5);
       }
       ctx.restore();
     }
