@@ -107,7 +107,12 @@ window.MUSEUM_LEVELS = [
       },
     ],
     lasers: [],
-    switches: [],
+    switches: [
+      { id: "reset1", x: 1.8, y: 5.5, type: "alarm", label: "CLR" },
+    ],
+    chimes: [
+      { x: 12.5, y: 5.5 },
+    ],
   },
   {
     name: "Wing 2: The Laser Gallery",
@@ -151,7 +156,11 @@ window.MUSEUM_LEVELS = [
       { x: 17.5, y: 9.5, name: "Imperial Egg", color: "#ff7aa2", kind: "vase" },
     ],
     switches: [
-      { id: "s1", x: 10, y: 10.5 },
+      { id: "s1", x: 10, y: 10.5, type: "laser", label: "KEY" },
+      { id: "reset2", x: 1.5, y: 1.5, type: "alarm", label: "CLR" },
+    ],
+    chimes: [
+      { x: 16.5, y: 3.5 },
     ],
     lasers: [
       { x1: 6.5, y1: 4.1, x2: 6.5, y2: 5.9, period: 3.2, duty: 0.55, offset: 0 },
@@ -249,7 +258,12 @@ window.MUSEUM_LEVELS = [
       { x: 10, y: 10.5, name: "Emerald Key", color: "#38d39f", kind: "diamond" },
     ],
     switches: [
-      { id: "vault", x: 10, y: 7.5 },
+      { id: "vault", x: 10, y: 7.5, type: "laser", label: "KEY" },
+      { id: "reset3", x: 18.5, y: 7.5, type: "alarm", label: "CLR" },
+    ],
+    chimes: [
+      { x: 3.5, y: 7.5 },
+      { x: 16.5, y: 5.2 },
     ],
     lasers: [
       { x1: 8.1, y1: 7.5, x2: 11.9, y2: 7.5, period: 3.0, duty: 0.45, offset: 0 },
