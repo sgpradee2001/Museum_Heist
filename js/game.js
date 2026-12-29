@@ -129,30 +129,119 @@
     return isWallTile(Math.floor(x / TILE), Math.floor(y / TILE));
   }
 
-  function resolveCircleWalls(entity, radius) {
-    const minTx = Math.floor((entity.x - radius) / TILE);
-    const maxTx = Math.floor((entity.x + radius) / TILE);
-    const minTy = Math.floor((entity.y - radius) / TILE);
-    const maxTy = Math.floor((entity.y + radius) / TILE);
+  function getObstacleRect(tx, ty) {
+    const ch = tileAt(tx, ty);
+    if (ch === "#") {
+      return { x: tx * TILE, y: ty * TILE, w: TILE, h: TILE };
+    }
+    if (ch === "P") {
+      // Matches the drawn marble column plinth (TILE - 12 square centered in tile)
+      const inset = 6;
+      return {
+        x: tx * TILE + inset,
+        y: ty * TILE + inset,
+        w: TILE - inset * 2,
+        h: TILE - inset * 2,
+      };
+    }
+    return null;
+  }
 
-    for (let ty = minTy; ty <= maxTy; ty++) {
-      for (let tx = minTx; tx <= maxTx; tx++) {
-        if (!isWallTile(tx, ty)) continue;
-        const rx = tx * TILE;
-        const ry = ty * TILE;
-        const closestX = Math.max(rx, Math.min(entity.x, rx + TILE));
-        const closestY = Math.max(ry, Math.min(entity.y, ry + TILE));
-        const dx = entity.x - closestX;
-        const dy = entity.y - closestY;
-        const distSq = dx * dx + dy * dy;
-        if (distSq < radius * radius) {
-          const dist = Math.sqrt(distSq) || 0.0001;
-          const overlap = radius - dist;
-          entity.x += (dx / dist) * overlap;
-          entity.y += (dy / dist) * overlap;
+  function resolveCircleRect(entity, radius, rx, ry, rw, rh) {
+    const closestX = Math.max(rx, Math.min(entity.x, rx + rw));
+    const closestY = Math.max(ry, Math.min(entity.y, ry + rh));
+    const dx = entity.x - closestX;
+    const dy = entity.y - closestY;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq >= radius * radius) return false;
+
+    if (distSq > 0.00001) {
+      const dist = Math.sqrt(distSq);
+      const overlap = radius - dist;
+      entity.x += (dx / dist) * overlap;
+      entity.y += (dy / dist) * overlap;
+    } else {
+      // Center is inside the obstacle rect: push out along the nearest face
+      const leftPen = entity.x - rx;
+      const rightPen = rx + rw - entity.x;
+      const topPen = entity.y - ry;
+      const botPen = ry + rh - entity.y;
+      const minPen = Math.min(leftPen, rightPen, topPen, botPen);
+      if (minPen === leftPen) entity.x = rx - radius;
+      else if (minPen === rightPen) entity.x = rx + rw + radius;
+      else if (minPen === topPen) entity.y = ry - radius;
+      else entity.y = ry + rh + radius;
+    }
+    return true;
+  }
+
+  function resolveCircleWalls(entity, radius) {
+    let hitAny = false;
+
+    // Multi-pass resolution prevents corner pushes from clipping into adjacent obstacles
+    for (let pass = 0; pass < 3; pass++) {
+      let hitThisPass = false;
+      const minTx = Math.floor((entity.x - radius) / TILE);
+      const maxTx = Math.floor((entity.x + radius) / TILE);
+      const minTy = Math.floor((entity.y - radius) / TILE);
+      const maxTy = Math.floor((entity.y + radius) / TILE);
+
+      for (let ty = minTy; ty <= maxTy; ty++) {
+        for (let tx = minTx; tx <= maxTx; tx++) {
+          const rect = getObstacleRect(tx, ty);
+          if (!rect) continue;
+          if (resolveCircleRect(entity, radius, rect.x, rect.y, rect.w, rect.h)) {
+            hitAny = true;
+            hitThisPass = true;
+          }
+        }
+      }
+      if (!hitThisPass) break;
+    }
+
+    // Hard clamp inside outer museum boundary as a final invariant
+    const minX = TILE + radius;
+    const maxX = WIDTH - TILE - radius;
+    const minY = TILE + radius;
+    const maxY = HEIGHT - TILE - radius;
+    if (entity.x < minX) { entity.x = minX; hitAny = true; }
+    if (entity.x > maxX) { entity.x = maxX; hitAny = true; }
+    if (entity.y < minY) { entity.y = minY; hitAny = true; }
+    if (entity.y > maxY) { entity.y = maxY; hitAny = true; }
+
+    return hitAny;
+  }
+
+  function moveWithCollision(entity, radius, dx, dy) {
+    const totalDist = Math.hypot(dx, dy);
+    const maxStep = 4; // Sub-step <= 4px prevents high-speed dash tunneling
+    const steps = Math.max(1, Math.ceil(totalDist / maxStep));
+    const stepX = dx / steps;
+    const stepY = dy / steps;
+
+    let hitX = false;
+    let hitY = false;
+
+    for (let i = 0; i < steps; i++) {
+      if (stepX !== 0) {
+        const prevX = entity.x;
+        entity.x += stepX;
+        if (resolveCircleWalls(entity, radius)) {
+          // If net X progress was blocked, mark X collision
+          if (Math.abs(entity.x - (prevX + stepX)) > 0.25) hitX = true;
+        }
+      }
+      if (stepY !== 0) {
+        const prevY = entity.y;
+        entity.y += stepY;
+        if (resolveCircleWalls(entity, radius)) {
+          if (Math.abs(entity.y - (prevY + stepY)) > 0.25) hitY = true;
         }
       }
     }
+
+    return { hitX, hitY };
   }
 
   function distToSegment(px, py, x1, y1, x2, y2) {
@@ -555,10 +644,13 @@
     while (angDiff < -Math.PI) angDiff += Math.PI * 2;
     player.angle += angDiff * Math.min(1, dt * 18);
 
-    // Move & resolve walls with gentle corner sliding
-    player.x += player.vx * dt;
-    player.y += player.vy * dt;
-    resolveCircleWalls(player, player.radius);
+    // Move with swept sub-stepped collision to prevent clipping/tunneling through walls & columns
+    const col = moveWithCollision(player, player.radius, player.vx * dt, player.vy * dt);
+    if (col.hitX) player.vx = 0;
+    if (col.hitY) player.vy = 0;
+    if (player.dashTimer > 0 && (col.hitX || col.hitY)) {
+      player.dashTimer = 0;
+    }
 
     // 2. Smoke clouds
     for (let i = smokeClouds.length - 1; i >= 0; i--) {
@@ -697,9 +789,12 @@
           while (adiff > Math.PI) adiff -= Math.PI * 2;
           while (adiff < -Math.PI) adiff += Math.PI * 2;
           g.angle += adiff * Math.min(1, dt * 6.5);
-          g.x += (tx / td) * moveSpeed * dt;
-          g.y += (ty / td) * moveSpeed * dt;
-          resolveCircleWalls(g, g.radius);
+          moveWithCollision(
+            g,
+            g.radius,
+            (tx / td) * moveSpeed * dt,
+            (ty / td) * moveSpeed * dt
+          );
         }
       }
 
