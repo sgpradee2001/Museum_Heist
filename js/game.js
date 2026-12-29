@@ -208,6 +208,7 @@
       stamina: 1,
       stepTimer: 0,
       moving: false,
+      sprinting: false,
     };
 
     artifacts = level.artifacts.map((a) => ({
@@ -423,15 +424,17 @@
       player.y += iy * speed * dt;
       player.angle = Math.atan2(iy, ix);
       player.moving = true;
+      player.sprinting = sprinting;
       resolveCircleWalls(player, player.radius);
       if (sprinting) {
         player.stamina = Math.max(0, player.stamina - dt * 0.55);
       } else {
         player.stamina = Math.min(1, player.stamina + dt * 0.35);
       }
-      player.stepTimer += dt * (sprinting ? 1.5 : 1);
+      player.stepTimer += dt * (sprinting ? 1.55 : 1);
     } else {
       player.moving = false;
+      player.sprinting = false;
       player.stamina = Math.min(1, player.stamina + dt * 0.45);
     }
 
@@ -1160,40 +1163,24 @@
   }
 
   function drawPlayer() {
-    ctx.save();
-    ctx.translate(player.x, player.y);
+    const lootCount = artifacts.filter((a) => a.collected).length;
+    const hiddenInSmoke = smokeClouds.some(
+      (s) => Math.hypot(player.x - s.x, player.y - s.y) < s.radius * 0.72
+    );
 
-    // soft shadow
-    ctx.fillStyle = "rgba(0,0,0,0.25)";
-    ctx.beginPath();
-    ctx.ellipse(0, 5, player.radius, player.radius * 0.7, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // subtle footstep ripple while moving
-    if (player.moving) {
-      const r = player.radius + 4 + (player.stepTimer % 0.6) * 14;
-      ctx.strokeStyle = `rgba(30, 35, 50, ${0.22 * (1 - (player.stepTimer % 0.6) / 0.6)})`;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    ctx.rotate(player.angle);
-    // thief coat
-    ctx.fillStyle = "#1a1f2b";
-    ctx.strokeStyle = "#e5b95c";
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // mask eyes
-    ctx.fillStyle = "#f4f6fb";
-    ctx.fillRect(4, -5, 4, 3);
-    ctx.fillRect(4, 2, 4, 3);
-    ctx.restore();
+    window.GameSprites.drawPlayerSprite(ctx, {
+      x: player.x,
+      y: player.y,
+      angle: player.angle,
+      moving: player.moving,
+      sprinting: player.sprinting,
+      walkPhase: player.stepTimer,
+      elapsed,
+      lootCount,
+      smokeCharges: player.smokeCharges,
+      stamina: player.stamina,
+      hiddenInSmoke,
+    });
   }
 
   function drawSmokeClouds() {
