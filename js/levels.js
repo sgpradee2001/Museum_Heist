@@ -262,7 +262,7 @@ window.MUSEUM_LEVELS = [
       { id: "reset3", x: 18.5, y: 7.5, type: "alarm", label: "CLR" },
     ],
     chimes: [
-      { x: 3.5, y: 7.5 },
+      { x: 4.5, y: 7.5 },
       { x: 16.5, y: 5.2 },
     ],
     lasers: [

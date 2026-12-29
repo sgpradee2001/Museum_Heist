@@ -53,6 +53,8 @@
   let guards = [];
   let lasers = [];
   let switches = [];
+  let chimes = [];
+  let soundWaves = [];
   let particles = [];
   let smokeClouds = [];
 
@@ -433,8 +435,19 @@
       ...sw,
       x: sw.x * TILE,
       y: sw.y * TILE,
+      type: sw.type || "laser",
+      label: sw.label || (sw.type === "alarm" ? "CLR" : "KEY"),
       active: false,
+      cooldown: 0,
     }));
+
+    chimes = (level.chimes || []).map((c) => ({
+      x: c.x * TILE,
+      y: c.y * TILE,
+      cooldown: 0,
+    }));
+
+    soundWaves = [];
 
     lasers = (level.lasers || []).map((l) => ({
       ...l,
@@ -748,14 +761,73 @@
       if (s.life <= 0) smokeClouds.splice(i, 1);
     }
 
-    // 3. Floor switches
+    // 3. Interactive switches & terminals (laser keys & alarm override consoles)
     for (const sw of switches) {
-      if (!sw.active && Math.hypot(player.x - sw.x, player.y - sw.y) < 24) {
+      if (sw.cooldown > 0) sw.cooldown = Math.max(0, sw.cooldown - dt);
+      const near = Math.hypot(player.x - sw.x, player.y - sw.y) < 30;
+      const triggerPressed = near && !!(keys["KeyF"]);
+      if (sw.type === "alarm") {
+        if (sw.cooldown <= 0 && (near && (alarmState !== "calm" || triggerPressed))) {
+          sw.cooldown = 3.0;
+          alarmState = "calm";
+          alarmTimer = 0;
+          alarmBeepTimer = 0;
+          for (const g of guards) {
+            g.alert = 0;
+            g.state = "patrol";
+            g.lastSeen = null;
+            g.investigateTimer = 0;
+          }
+          spawnParticles(sw.x, sw.y, "#6effcb", 20);
+          window.GameAudio.alarmClear();
+          showBanner("Security Override: Alarm cleared!", 1.9);
+        }
+      } else if (!sw.active && (Math.hypot(player.x - sw.x, player.y - sw.y) < 25 || triggerPressed)) {
         sw.active = true;
-        spawnParticles(sw.x, sw.y, "#68d8ff", 16);
+        spawnParticles(sw.x, sw.y, "#68d8ff", 18);
         window.GameAudio.switchToggle();
         showBanner("Linked laser disabled!", 1.8);
       }
+    }
+
+    // 3b. Interactive bronze distraction chimes (press F nearby to lure nearest guard)
+    for (const c of chimes) {
+      if (c.cooldown > 0) c.cooldown = Math.max(0, c.cooldown - dt);
+      const near = Math.hypot(player.x - c.x, player.y - c.y) < 38;
+      if (c.cooldown <= 0 && near && keys["KeyF"]) {
+        c.cooldown = 5.0;
+        soundWaves.push({ x: c.x, y: c.y, radius: 10, maxRadius: 230, life: 0.9, maxLife: 0.9 });
+        spawnParticles(c.x, c.y, "#ffd97d", 14);
+        window.GameAudio.unlockExit();
+        showBanner("Chime rung! Guard distracted!", 1.6);
+
+        // Lure nearest patrolling/suspicious guard to investigate the chime
+        let nearest = null;
+        let bestD = 260;
+        for (const g of guards) {
+          if (g.state === "alert") continue;
+          const d = Math.hypot(g.x - c.x, g.y - c.y);
+          if (d < bestD) {
+            bestD = d;
+            nearest = g;
+          }
+        }
+        if (nearest) {
+          nearest.state = "suspicious";
+          nearest.alert = Math.max(nearest.alert, 0.35);
+          nearest.lastSeen = { x: c.x, y: c.y };
+          nearest.investigateTimer = 3.2;
+          nearest.pauseTimer = 0;
+        }
+      }
+    }
+
+    // Update sound wave ripples
+    for (let i = soundWaves.length - 1; i >= 0; i--) {
+      const w = soundWaves[i];
+      w.life -= dt;
+      w.radius += (w.maxRadius - w.radius) * Math.min(1, dt * 6);
+      if (w.life <= 0) soundWaves.splice(i, 1);
     }
 
     // 4. Lasers
@@ -1523,23 +1595,147 @@
     ctx.restore();
   }
 
+  function drawSwitchWiring() {
+    ctx.save();
+    for (const l of lasers) {
+      if (!l.switchId) continue;
+      const sw = switches.find((s) => s.id === l.switchId);
+      if (!sw) continue;
+      const midX = (l.x1 + l.x2) / 2;
+      const midY = (l.y1 + l.y2) / 2;
+
+      ctx.strokeStyle = sw.active
+        ? "rgba(56, 211, 159, 0.35)"
+        : `rgba(104, 216, 255, ${0.35 + 0.2 * Math.sin(elapsed * 8)})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.lineDashOffset = sw.active ? 0 : -elapsed * 22;
+      ctx.beginPath();
+      ctx.moveTo(sw.x, sw.y);
+      ctx.lineTo(midX, sw.y);
+      ctx.lineTo(midX, midY);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawSwitches() {
     for (const sw of switches) {
+      const isAlarm = sw.type === "alarm";
+      const ready = isAlarm ? sw.cooldown <= 0 : !sw.active;
+      const near = player && Math.hypot(player.x - sw.x, player.y - sw.y) < 62;
+
       ctx.save();
       ctx.translate(sw.x, sw.y);
-      ctx.fillStyle = sw.active ? "#1f5f4d" : "#1c4a6b";
-      ctx.strokeStyle = sw.active ? "#38d39f" : "#68d8ff";
+      ctx.fillStyle = isAlarm
+        ? ready
+          ? "#1e4b45"
+          : "#2e3545"
+        : sw.active
+        ? "#1f5f4d"
+        : "#1c4a6b";
+      ctx.strokeStyle = isAlarm
+        ? ready
+          ? alarmState !== "calm"
+            ? "#ffbd5c"
+            : "#38d39f"
+          : "#667085"
+        : sw.active
+        ? "#38d39f"
+        : "#68d8ff";
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.roundRect(-14, -14, 28, 28, 6);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = sw.active ? "#6effcb" : "#9ae6ff";
+      ctx.fillStyle = isAlarm
+        ? ready
+          ? "#9effdc"
+          : "#8f98ab"
+        : sw.active
+        ? "#6effcb"
+        : "#9ae6ff";
       ctx.font = "bold 8px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(sw.active ? "OFF" : "KEY", 0, 0.5);
+      ctx.fillText(
+        isAlarm ? (ready ? "CLR" : "...") : sw.active ? "OFF" : sw.label,
+        0,
+        0.5
+      );
+
+      if (near && ready) {
+        const tip = isAlarm ? "RESET ALARM · [F]" : "LASER OFF";
+        ctx.font = "bold 8px Segoe UI, sans-serif";
+        const tw = ctx.measureText(tip).width + 10;
+        ctx.fillStyle = "rgba(12, 16, 26, 0.86)";
+        ctx.beginPath();
+        ctx.roundRect(-tw / 2, -31, tw, 13, 4);
+        ctx.fill();
+        ctx.fillStyle = isAlarm ? "#9effdc" : "#9ae6ff";
+        ctx.fillText(tip, 0, -24.5);
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawChimes() {
+    for (const c of chimes) {
+      const ready = c.cooldown <= 0;
+      const near = player && Math.hypot(player.x - c.x, player.y - c.y) < 62;
+
+      ctx.save();
+      ctx.translate(c.x, c.y);
+
+      // Stand base
+      ctx.fillStyle = ready ? "#5e4320" : "#3a3630";
+      ctx.strokeStyle = ready ? "#e5b95c" : "#6b665d";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Bell dome
+      ctx.fillStyle = ready ? "#ffd97d" : "#8c8270";
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cooldown arc
+      if (!ready) {
+        const frac = 1 - c.cooldown / 5.0;
+        ctx.strokeStyle = "#e5b95c";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+        ctx.stroke();
+      } else if (near) {
+        const tip = "RING · [F]";
+        ctx.font = "bold 8px Segoe UI, sans-serif";
+        const tw = ctx.measureText(tip).width + 10;
+        ctx.fillStyle = "rgba(12, 16, 26, 0.86)";
+        ctx.beginPath();
+        ctx.roundRect(-tw / 2, -29, tw, 13, 4);
+        ctx.fill();
+        ctx.fillStyle = "#ffe59c";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(tip, 0, -22.5);
+      }
+      ctx.restore();
+    }
+
+    // Expanding sound-wave ripples
+    for (const w of soundWaves) {
+      const alpha = Math.max(0, w.life / w.maxLife);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 217, 125, ${alpha * 0.8})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
   }
@@ -2161,7 +2357,9 @@
     drawPatrolPaths();
     drawDirectionSigns();
     drawGuidedPath();
+    drawSwitchWiring();
     drawSwitches();
+    drawChimes();
     drawExit();
     drawLasers();
     drawVisionCones();
