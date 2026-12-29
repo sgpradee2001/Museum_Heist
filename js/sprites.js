@@ -16,6 +16,7 @@ window.GameSprites = (function () {
       angle,
       moving,
       sprinting,
+      sneaking,
       walkPhase,
       elapsed,
       lootCount,
@@ -24,9 +25,10 @@ window.GameSprites = (function () {
       hiddenInSmoke,
     } = opts;
 
-    const stride = moving ? Math.sin(walkPhase * 9.5) : 0;
-    const bob = moving ? Math.abs(Math.cos(walkPhase * 9.5)) * 1.6 : Math.sin(elapsed * 2.6) * 0.6;
-    const sway = moving ? Math.sin(walkPhase * 4.75) * 0.08 : 0;
+    const stride = moving ? Math.sin(walkPhase * (sneaking ? 7.5 : 9.8)) : 0;
+    const bob = moving ? Math.abs(Math.cos(walkPhase * (sneaking ? 7.5 : 9.8))) * (sneaking ? 0.9 : 1.7) : Math.sin(elapsed * 2.6) * 0.6;
+    const sway = moving ? Math.sin(walkPhase * 4.75) * (sneaking ? 0.04 : 0.09) : 0;
+    const scale = sneaking ? 0.92 : 1;
 
     ctx.save();
     ctx.translate(x, y);
@@ -42,21 +44,23 @@ window.GameSprites = (function () {
       ctx.restore();
     }
 
-    // Soft footstep ripple while moving
+    // Soft footstep ripple while moving (tighter & quieter when sneaking)
     if (moving) {
       const cycle = (walkPhase * 0.95) % 1;
-      const r = 13 + cycle * 15;
-      ctx.strokeStyle = `rgba(30, 35, 50, ${0.22 * (1 - cycle)})`;
-      ctx.lineWidth = 1.5;
+      const r = 12 + cycle * (sneaking ? 8 : sprinting ? 19 : 14);
+      ctx.strokeStyle = sneaking
+        ? `rgba(110, 235, 198, ${0.22 * (1 - cycle)})`
+        : `rgba(30, 35, 50, ${0.24 * (1 - cycle)})`;
+      ctx.lineWidth = sneaking ? 1.2 : 1.6;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     // Ground drop shadow
-    ctx.fillStyle = "rgba(8, 12, 20, 0.30)";
+    ctx.fillStyle = "rgba(8, 12, 20, 0.32)";
     ctx.beginPath();
-    ctx.ellipse(2, 6, 13.5, 9.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(2, 6, 13.5 * scale, 9.5 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Dim slightly when concealed inside a smoke cloud
@@ -65,23 +69,50 @@ window.GameSprites = (function () {
     }
 
     ctx.rotate(angle + sway);
+    ctx.scale(scale, scale);
     ctx.translate(0, -bob * 0.6);
 
-    // 1. Trailing scarf tails (flowing behind the thief)
-    const flutter = Math.sin(elapsed * (sprinting ? 18 : 9) + walkPhase * 4) * (moving ? 4.2 : 1.5);
+    // Subtle sprint / dash wind streaks behind the thief
+    if (sprinting && moving) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 232, 160, 0.45)";
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = "round";
+      for (const sy of [-9, 9]) {
+        const off = (elapsed * 45) % 8;
+        ctx.beginPath();
+        ctx.moveTo(-14 - off, sy);
+        ctx.lineTo(-22 - off, sy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 1. Two-layer flowing scarf tails behind the thief
+    const flutter = Math.sin(elapsed * (sprinting ? 19 : 9.5) + walkPhase * 4) * (moving ? 4.4 : 1.5);
+    const flutter2 = Math.cos(elapsed * (sprinting ? 15 : 8) + walkPhase * 3.5) * (moving ? 3.2 : 1.1);
     ctx.save();
-    ctx.strokeStyle = "#c9384f";
-    ctx.lineWidth = 4.2;
+    // Secondary dark crimson tail
+    ctx.strokeStyle = "#8f2236";
+    ctx.lineWidth = 3.2;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(-6, -3);
-    ctx.quadraticCurveTo(-13, -5 + flutter * 0.6, -20 - (sprinting ? 4 : 0), -2 + flutter);
+    ctx.moveTo(-5, 2.5);
+    ctx.quadraticCurveTo(-11, 3 + flutter2 * 0.6, -17 - (sprinting ? 3 : 0), 1 + flutter2);
     ctx.stroke();
-    ctx.strokeStyle = "#e8c26d";
-    ctx.lineWidth = 1.4;
+    // Primary crimson tail
+    ctx.strokeStyle = "#d93d56";
+    ctx.lineWidth = 4.2;
     ctx.beginPath();
-    ctx.moveTo(-17 - (sprinting ? 3 : 0), -2.5 + flutter * 0.9);
-    ctx.lineTo(-20 - (sprinting ? 4 : 0), -2 + flutter);
+    ctx.moveTo(-6, -3);
+    ctx.quadraticCurveTo(-13, -5 + flutter * 0.6, -21 - (sprinting ? 4 : 0), -2 + flutter);
+    ctx.stroke();
+    // Gold embroidered tip
+    ctx.strokeStyle = "#ffd97d";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-17.5 - (sprinting ? 3 : 0), -2.5 + flutter * 0.9);
+    ctx.lineTo(-21 - (sprinting ? 4 : 0), -2 + flutter);
     ctx.stroke();
     ctx.restore();
 
@@ -326,8 +357,150 @@ window.GameSprites = (function () {
     ctx.restore();
   }
 
+  /**
+   * Draws an animated museum security guard sprite.
+   */
+  function drawGuardSprite(ctx, opts) {
+    const {
+      x,
+      y,
+      angle,
+      role,
+      state,
+      alert,
+      moving,
+      elapsed,
+      phaseOffset,
+    } = opts;
+
+    const stride = moving ? Math.sin(elapsed * (state === "alert" ? 13 : 8.2) + phaseOffset) : 0;
+    const bob = moving ? Math.abs(Math.cos(elapsed * (state === "alert" ? 13 : 8.2) + phaseOffset)) * 1.3 : Math.sin(elapsed * 2.2 + phaseOffset) * 0.4;
+
+    const bodyDark =
+      role === "captain" ? "#3b2333" : role === "sentry" ? "#1c4a58" : "#223457";
+    const bodyLight =
+      role === "captain" ? "#5a3249" : role === "sentry" ? "#286b7d" : "#344e7d";
+    const trimColor =
+      role === "captain" ? "#e5b95c" : role === "sentry" ? "#6fd6e8" : "#10192b";
+
+    // Subtle radial alert meter when suspicious/alert
+    if (alert > 0.04) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, 19.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * alert);
+      ctx.strokeStyle = state === "alert" ? "#ff4c62" : "#ffae42";
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Drop shadow
+    ctx.fillStyle = "rgba(8, 12, 20, 0.28)";
+    ctx.beginPath();
+    ctx.ellipse(2, 6, 14.5, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(angle);
+    ctx.translate(0, -bob * 0.5);
+
+    // Animated boots
+    ctx.fillStyle = "#11151f";
+    roundRect(ctx, -3 + stride * 5.8, -11, 9.5, 5.2, 2.2);
+    ctx.fill();
+    roundRect(ctx, -3 - stride * 5.8, 5.8, 9.5, 5.2, 2.2);
+    ctx.fill();
+
+    // Swinging arms
+    const armSwing = stride * 4.0;
+    ctx.fillStyle = bodyDark;
+    ctx.strokeStyle = "#10141e";
+    ctx.lineWidth = 1.2;
+    roundRect(ctx, -3 - armSwing, -14.2, 10.5, 5.2, 2.5);
+    ctx.fill();
+    ctx.stroke();
+    // Right arm holding flashlight forward
+    roundRect(ctx, -1, 8.8, 12.5, 5.2, 2.5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Metallic flashlight + glowing lens flare
+    ctx.fillStyle = "#485266";
+    roundRect(ctx, 10, 8.2, 9, 5.6, 1.5);
+    ctx.fill();
+    const flare = 0.75 + 0.25 * Math.sin(elapsed * 10 + phaseOffset);
+    ctx.fillStyle = state === "alert" ? `rgba(255, 105, 120, ${flare})` : `rgba(255, 232, 152, ${flare})`;
+    ctx.beginPath();
+    ctx.arc(19.5, 11, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tailored uniform torso
+    const torsoGrad = ctx.createLinearGradient(-8, -11, 8, 11);
+    torsoGrad.addColorStop(0, bodyLight);
+    torsoGrad.addColorStop(1, bodyDark);
+    ctx.fillStyle = torsoGrad;
+    ctx.strokeStyle = trimColor;
+    ctx.lineWidth = role === "patrol" ? 1.8 : 2.1;
+    ctx.beginPath();
+    ctx.ellipse(-1, 0, 9.5, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Captain gold epaulettes
+    if (role === "captain") {
+      ctx.fillStyle = "#ffd97d";
+      roundRect(ctx, -3, -12.5, 5, 3, 1);
+      ctx.fill();
+      roundRect(ctx, -3, 9.5, 5, 3, 1);
+      ctx.fill();
+    }
+
+    // Security peaked cap + shiny visor + gold emblem
+    ctx.fillStyle = bodyDark;
+    ctx.strokeStyle = "#0e121a";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(1.8, 0, 8.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glossy visor brim
+    ctx.fillStyle = "#0b0e14";
+    ctx.beginPath();
+    ctx.arc(4.2, 0, 7.2, -Math.PI * 0.45, Math.PI * 0.45);
+    ctx.fill();
+
+    // Gold cap badge
+    ctx.fillStyle = role === "sentry" ? "#8cefff" : "#ffd97d";
+    ctx.beginPath();
+    ctx.arc(6.5, 0, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Alert floating symbol (! / ?)
+    if (state !== "patrol") {
+      const pop = 1 + 0.12 * Math.sin(elapsed * 14);
+      ctx.save();
+      ctx.translate(x, y - 24);
+      ctx.scale(pop, pop);
+      ctx.font = "bold 19px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = state === "alert" ? "#ff4c62" : "#ffae42";
+      ctx.strokeStyle = "rgba(10, 12, 18, 0.85)";
+      ctx.lineWidth = 3;
+      ctx.strokeText(state === "alert" ? "!" : "?", 0, 0);
+      ctx.fillText(state === "alert" ? "!" : "?", 0, 0);
+      ctx.restore();
+    }
+  }
+
   return {
     drawPlayerSprite,
     drawPartnerSprite,
+    drawGuardSprite,
   };
 })();

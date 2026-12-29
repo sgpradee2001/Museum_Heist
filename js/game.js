@@ -11,6 +11,8 @@
   // UI elements
   const hudLevel = document.getElementById("hud-level");
   const hudLoot = document.getElementById("hud-loot");
+  const hudLootBar = document.getElementById("hud-loot-bar");
+  const hudProgress = document.getElementById("hud-progress");
   const hudScore = document.getElementById("hud-score");
   const hudAlarm = document.getElementById("hud-alarm");
   const hudAlarmText = document.getElementById("hud-alarm-text");
@@ -60,6 +62,7 @@
   let wingScore = 0;
   let totalScore = 0;
   let bestScore = Number(localStorage.getItem("museum_heist_best") || 0);
+  const completedWings = new Set();
 
   let player = null;
   let partner = null;
@@ -375,10 +378,29 @@
     }
   }
 
+  function updateProgressStepper() {
+    if (!hudProgress) return;
+    const dots = hudProgress.querySelectorAll(".wing-dot");
+    const lines = hudProgress.querySelectorAll(".wing-line");
+    dots.forEach((dot, idx) => {
+      dot.classList.toggle("active", idx === levelIndex);
+      dot.classList.toggle("done", completedWings.has(idx));
+      dot.textContent = completedWings.has(idx) ? "✓" : String(idx + 1);
+    });
+    lines.forEach((line, idx) => {
+      line.classList.toggle("done", completedWings.has(idx));
+    });
+  }
+
   function updateHud() {
     const collected = artifacts.filter((a) => a.collected).length;
-    hudLevel.textContent = `${levelIndex + 1} / ${window.MUSEUM_LEVELS.length}`;
+    if (hudLevel) hudLevel.textContent = `${levelIndex + 1} / ${window.MUSEUM_LEVELS.length}`;
     hudLoot.textContent = `${collected} / ${artifacts.length}`;
+    if (hudLootBar) {
+      const pct = artifacts.length > 0 ? Math.round((collected / artifacts.length) * 100) : 0;
+      hudLootBar.style.width = `${pct}%`;
+    }
+    updateProgressStepper();
     if (hudScore) {
       hudScore.textContent = (totalScore + wingScore).toLocaleString();
     }
@@ -597,6 +619,8 @@
 
     const finalWingScore = wingScore + timeBonus + ghostBonus + resourceBonus;
     totalScore += finalWingScore;
+    completedWings.add(levelIndex);
+    updateProgressStepper();
     if (totalScore > bestScore) {
       bestScore = totalScore;
       localStorage.setItem("museum_heist_best", String(bestScore));
@@ -739,7 +763,16 @@
   });
   document.getElementById("btn-restart").addEventListener("click", () => {
     if (mode !== "menu") restartLevel();
+    else startGame(levelIndex);
   });
+  if (hudProgress) {
+    hudProgress.querySelectorAll(".wing-dot").forEach((dot) => {
+      dot.addEventListener("click", () => {
+        const targetWing = Number(dot.dataset.wing || 0);
+        startGame(targetWing);
+      });
+    });
+  }
   document.getElementById("btn-pause").addEventListener("click", () => {
     if (mode === "playing" || mode === "paused") togglePause();
   });
@@ -2219,71 +2252,19 @@
   }
 
   function drawGuards() {
-    for (const g of guards) {
-      // Subtle radial alert meter when suspicious/alert
-      if (g.alert > 0.04) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(g.x, g.y, g.radius + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * g.alert);
-        ctx.strokeStyle = g.state === "alert" ? "#ff4c62" : "#ffae42";
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      ctx.save();
-      ctx.translate(g.x, g.y);
-
-      // shadow
-      ctx.fillStyle = "rgba(0,0,0,0.22)";
-      ctx.beginPath();
-      ctx.ellipse(0, 5, g.radius, g.radius * 0.72, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.rotate(g.angle);
-
-      const bodyColor =
-        g.role === "captain"
-          ? "#3b2333"
-          : g.role === "sentry"
-          ? "#1e4b59"
-          : "#25385e";
-      const trimColor =
-        g.role === "captain"
-          ? "#e5b95c"
-          : g.role === "sentry"
-          ? "#6fd6e8"
-          : "#10192b";
-
-      // body
-      ctx.fillStyle = bodyColor;
-      ctx.strokeStyle = trimColor;
-      ctx.lineWidth = g.role === "patrol" ? 2 : 2.3;
-      ctx.beginPath();
-      ctx.arc(0, 0, g.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // flashlight
-      ctx.fillStyle = "#ffe08a";
-      ctx.fillRect(g.radius - 4, -3, 7, 6);
-
-      // cap visor
-      ctx.fillStyle = "#141d2f";
-      ctx.beginPath();
-      ctx.arc(2, 0, 8, -Math.PI * 0.55, Math.PI * 0.55);
-      ctx.fill();
-      ctx.restore();
-
-      // alert icon
-      if (g.state !== "patrol") {
-        ctx.save();
-        ctx.font = "bold 18px Segoe UI, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillStyle = g.state === "alert" ? "#ff4c62" : "#ffae42";
-        ctx.fillText(g.state === "alert" ? "!" : "?", g.x, g.y - 22);
-        ctx.restore();
-      }
+    for (let i = 0; i < guards.length; i++) {
+      const g = guards[i];
+      window.GameSprites.drawGuardSprite(ctx, {
+        x: g.x,
+        y: g.y,
+        angle: g.angle,
+        role: g.role,
+        state: g.state,
+        alert: g.alert,
+        moving: !(g.pauseTimer > 0 && g.state === "patrol"),
+        elapsed,
+        phaseOffset: i * 1.37,
+      });
     }
   }
 
@@ -2329,6 +2310,7 @@
       angle: player.angle,
       moving: player.moving,
       sprinting: player.sprinting,
+      sneaking: player.sneaking,
       walkPhase: player.stepTimer,
       elapsed,
       lootCount,

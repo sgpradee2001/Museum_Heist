@@ -173,6 +173,99 @@ body {
   gap: 6px;
 }
 
+.progress-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.wing-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid #3c465c;
+  background: #1e2433;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.12s, background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.wing-dot:hover {
+  border-color: var(--gold);
+  transform: scale(1.08);
+}
+
+.wing-dot.active {
+  background: rgba(229, 185, 92, 0.2);
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+  box-shadow: 0 0 10px rgba(229, 185, 92, 0.35);
+}
+
+.wing-dot.done {
+  background: rgba(56, 211, 159, 0.22);
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.wing-line {
+  width: 10px;
+  height: 2px;
+  background: #333c50;
+  border-radius: 2px;
+}
+
+.wing-line.done {
+  background: var(--green);
+}
+
+.mini-bar {
+  width: 54px;
+  height: 4px;
+  background: #232a3a;
+  border-radius: 99px;
+  overflow: hidden;
+  margin-top: 3px;
+}
+
+.mini-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--gold) 0%, var(--gold-bright) 100%);
+  transition: width 0.25s ease;
+}
+
+.restart-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(229, 185, 92, 0.45);
+  background: #252c3c;
+  color: var(--gold-bright);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+
+.restart-btn:hover {
+  background: #30394e;
+  border-color: var(--gold-bright);
+}
+
+.restart-btn:active {
+  transform: scale(0.95);
+}
+
 .icon-btn {
   width: 34px;
   height: 34px;

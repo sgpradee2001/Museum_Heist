@@ -12,12 +12,19 @@
       <div class="hud-left">
         <div class="brand">MUSEUM<span>HEIST</span></div>
         <div class="stat">
-          <span class="label">Wing</span>
-          <span id="hud-level" class="value">1 / 3</span>
+          <span class="label">Progress</span>
+          <div id="hud-progress" class="progress-stepper" aria-label="Level Progress">
+            <button type="button" class="wing-dot active" data-wing="0" title="Wing 1: The Atrium">1</button>
+            <span class="wing-line"></span>
+            <button type="button" class="wing-dot" data-wing="1" title="Wing 2: The Laser Gallery">2</button>
+            <span class="wing-line"></span>
+            <button type="button" class="wing-dot" data-wing="2" title="Wing 3: The Royal Necklace Vault">3</button>
+          </div>
         </div>
         <div class="stat">
           <span class="label">Loot</span>
           <span id="hud-loot" class="value">0 / 3</span>
+          <div class="mini-bar"><div id="hud-loot-bar" class="mini-bar-fill"></div></div>
         </div>
         <div class="stat">
           <span class="label">Score</span>
@@ -44,7 +51,7 @@
         </div>
         <div class="hud-actions">
           <button id="btn-mute" class="icon-btn" title="Mute / Unmute (M)" aria-label="Toggle Sound">🔊</button>
-          <button id="btn-restart" class="icon-btn" title="Restart Wing (R)" aria-label="Restart">↻</button>
+          <button id="btn-restart" class="restart-btn" title="Restart Wing (R)" aria-label="Restart Wing">↻ Restart</button>
           <button id="btn-pause" class="icon-btn" title="Pause (P)" aria-label="Pause">⏸</button>
         </div>
       </div>
