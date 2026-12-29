@@ -9,7 +9,6 @@
   const ctx = canvas.getContext("2d");
 
   // UI elements
-  const hudLevel = document.getElementById("hud-level");
   const hudLoot = document.getElementById("hud-loot");
   const hudLootBar = document.getElementById("hud-loot-bar");
   const hudProgress = document.getElementById("hud-progress");
@@ -53,6 +52,7 @@
   let lastFrame = 0;
   let bannerTimer = 0;
   let screenShake = 0;
+  let hudRefreshTimer = 0;
   let alarmState = "calm"; // calm | caution | alarm
   let alarmTimer = 0;
   let alarmBeepTimer = 0;
@@ -325,6 +325,9 @@
         color,
       });
     }
+    if (particles.length > 180) {
+      particles.splice(0, particles.length - 180);
+    }
   }
 
   function getGuidedStepInfo() {
@@ -394,7 +397,6 @@
 
   function updateHud() {
     const collected = artifacts.filter((a) => a.collected).length;
-    if (hudLevel) hudLevel.textContent = `${levelIndex + 1} / ${window.MUSEUM_LEVELS.length}`;
     hudLoot.textContent = `${collected} / ${artifacts.length}`;
     if (hudLootBar) {
       const pct = artifacts.length > 0 ? Math.round((collected / artifacts.length) * 100) : 0;
@@ -1303,7 +1305,12 @@
       if (p.life <= 0) particles.splice(i, 1);
     }
 
-    updateHud();
+    // Throttle periodic DOM HUD sync to ~10Hz (discrete events still call updateHud directly)
+    hudRefreshTimer += dt;
+    if (hudRefreshTimer >= 0.1) {
+      hudRefreshTimer = 0;
+      updateHud();
+    }
   }
 
   // ---------- Render ----------
