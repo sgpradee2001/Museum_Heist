@@ -255,7 +255,7 @@
   }
 
   function castRay(ox, oy, angle, maxDist) {
-    const step = 6;
+    const step = 4; // Finer step for crisp shadows behind columns and doorway corners
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     for (let d = step; d <= maxDist; d += step) {
@@ -402,7 +402,9 @@
         scanning: false,
         alert: 0, // 0..1
         state: "patrol", // patrol | suspicious | alert
+        seesPlayer: false,
         lastSeen: null,
+        investigateTimer: 0,
         pauseTimer: 0,
       };
     });
@@ -739,11 +741,12 @@
     );
 
     for (const g of guards) {
-      // Check sight
+      // Check sight (vision cone + line of sight) and close footstep hearing
       const dx = player.x - g.x;
       const dy = player.y - g.y;
       const dist = Math.hypot(dx, dy);
       let seesPlayer = false;
+      let hearsPlayer = false;
 
       if (!playerHiddenInSmoke && dist < g.visionRange) {
         const angToPlayer = Math.atan2(dy, dx);
@@ -757,18 +760,45 @@
         }
       }
 
+      // Guards hear sprinting footsteps close behind them (even outside the vision cone)
+      if (!seesPlayer && !playerHiddenInSmoke && player.sprinting && dist < 56) {
+        if (hasLineOfSight(g.x, g.y, player.x, player.y)) {
+          hearsPlayer = true;
+        }
+      }
+
+      g.seesPlayer = seesPlayer;
+
       if (seesPlayer) {
         const wasCalm = g.state === "patrol";
         g.lastSeen = { x: player.x, y: player.y };
-        const rate = dist < 85 ? 2.8 : 1.55;
-        g.alert = Math.min(1, g.alert + dt * rate);
-        g.state = g.alert > 0.65 ? "alert" : "suspicious";
+        g.investigateTimer = 2.2;
+
+        // Distance + posture detection rate (sneaking slows detection, sprinting speeds it up)
+        const baseRate = dist < g.visionRange * 0.45 ? 3.1 : dist < g.visionRange * 0.78 ? 1.85 : 1.05;
+        const postureMult = player.sneaking ? 0.55 : player.sprinting ? 1.4 : 1.0;
+        g.alert = Math.min(1, g.alert + dt * baseRate * postureMult);
+        g.state = g.alert >= 0.65 ? "alert" : "suspicious";
         if (wasCalm) window.GameAudio.suspicious();
-      } else {
-        g.alert = Math.max(0, g.alert - dt * 0.45);
-        if (g.alert <= 0.05 && g.state !== "patrol") {
-          g.state = "patrol";
-          g.lastSeen = null;
+      } else if (hearsPlayer) {
+        const wasCalm = g.state === "patrol";
+        g.lastSeen = { x: player.x, y: player.y };
+        g.investigateTimer = 2.0;
+        g.alert = Math.max(g.alert, Math.min(0.62, g.alert + dt * 1.6));
+        g.state = "suspicious";
+        if (wasCalm) window.GameAudio.suspicious();
+      } else if (g.state !== "patrol") {
+        // Hold alert slightly while investigating the last seen position
+        if (g.investigateTimer > 0) {
+          g.investigateTimer -= dt;
+        } else {
+          g.alert = Math.max(0, g.alert - dt * 0.42);
+          if (g.alert <= 0.04) {
+            g.state = "patrol";
+            g.lastSeen = null;
+          } else if (g.alert < 0.6) {
+            g.state = "suspicious";
+          }
         }
       }
 
@@ -780,7 +810,7 @@
         moveSpeed = g.speed * 1.42;
       } else if (g.state === "suspicious" && g.lastSeen) {
         target = g.lastSeen;
-        moveSpeed = g.speed * 0.65;
+        moveSpeed = g.speed * 0.72;
       } else {
         target = g.waypoints[g.wpIndex];
       }
@@ -817,13 +847,18 @@
             g.scanning = arrived.scan;
             g.baseScanAngle = g.angle;
             g.scanPhase = 0;
+          } else {
+            // Reached last seen position: sweep flashlight looking for the thief
+            g.scanPhase += dt * 3.8;
+            const desiredScan = g.angle + Math.sin(g.scanPhase) * 0.08;
+            g.angle = desiredScan;
           }
         } else {
           const desiredAngle = Math.atan2(ty, tx);
           let adiff = desiredAngle - g.angle;
           while (adiff > Math.PI) adiff -= Math.PI * 2;
           while (adiff < -Math.PI) adiff += Math.PI * 2;
-          g.angle += adiff * Math.min(1, dt * 6.5);
+          g.angle += adiff * Math.min(1, dt * (g.state === "patrol" ? 6.5 : 10));
           moveWithCollision(
             g,
             g.radius,
@@ -1340,7 +1375,9 @@
 
   function drawVisionCones() {
     for (const g of guards) {
-      const rays = 26;
+      const rays = 44;
+      const pulse = 0.5 + 0.5 * Math.sin(elapsed * (g.state === "alert" ? 12 : 6));
+
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(g.x, g.y);
@@ -1352,21 +1389,58 @@
       }
       ctx.closePath();
 
-      let fill = "rgba(255, 224, 120, 0.24)";
-      let stroke = "rgba(255, 220, 100, 0.45)";
+      // Smooth radial flashlight gradient
+      const grad = ctx.createRadialGradient(g.x, g.y, 10, g.x, g.y, g.visionRange);
+      let stroke = "rgba(255, 220, 100, 0.42)";
       if (g.state === "suspicious") {
-        fill = "rgba(255, 165, 65, 0.30)";
-        stroke = "rgba(255, 165, 65, 0.65)";
+        grad.addColorStop(0, `rgba(255, 175, 70, ${0.46 + pulse * 0.08})`);
+        grad.addColorStop(0.55, "rgba(255, 155, 55, 0.24)");
+        grad.addColorStop(1, "rgba(255, 145, 45, 0.04)");
+        stroke = "rgba(255, 170, 65, 0.72)";
       } else if (g.state === "alert") {
-        fill = "rgba(255, 70, 90, 0.34)";
-        stroke = "rgba(255, 70, 90, 0.78)";
+        grad.addColorStop(0, `rgba(255, 72, 92, ${0.52 + pulse * 0.12})`);
+        grad.addColorStop(0.55, "rgba(255, 58, 78, 0.28)");
+        grad.addColorStop(1, "rgba(255, 45, 65, 0.06)");
+        stroke = "rgba(255, 80, 98, 0.85)";
+      } else {
+        grad.addColorStop(0, "rgba(255, 232, 148, 0.36)");
+        grad.addColorStop(0.55, "rgba(255, 220, 118, 0.18)");
+        grad.addColorStop(1, "rgba(255, 210, 95, 0.03)");
       }
-      ctx.fillStyle = fill;
+      ctx.fillStyle = grad;
       ctx.fill();
       ctx.strokeStyle = stroke;
       ctx.lineWidth = 1.2;
       ctx.stroke();
+
+      // Active sightline ping while guard is locking onto player
+      if (g.seesPlayer) {
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = g.state === "alert" ? "rgba(255, 85, 102, 0.9)" : "rgba(255, 195, 75, 0.85)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(g.x, g.y);
+        ctx.lineTo(player.x, player.y);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.restore();
+
+      // Subtle last-known-position marker on the floor while investigating
+      if (g.state !== "patrol" && g.lastSeen && !g.seesPlayer) {
+        ctx.save();
+        ctx.strokeStyle =
+          g.state === "alert"
+            ? `rgba(255, 76, 98, ${0.45 + pulse * 0.35})`
+            : `rgba(255, 174, 66, ${0.4 + pulse * 0.3})`;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(g.lastSeen.x, g.lastSeen.y, 13 + pulse * 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
   }
 
