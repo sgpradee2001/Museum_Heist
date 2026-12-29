@@ -49,6 +49,7 @@
   let exitProgress = 0; // 0 -> 1 extraction progress
 
   let player = null;
+  let partner = null;
   let artifacts = [];
   let guards = [];
   let lasers = [];
@@ -421,6 +422,17 @@
       sneaking: false,
     };
 
+    partner = level.hasPartner
+      ? {
+          x: player.x - 18,
+          y: player.y,
+          radius: 11,
+          angle: 0,
+          moving: false,
+          walkPhase: 0,
+        }
+      : null;
+
     artifacts = level.artifacts.map((a) => ({
       ...a,
       x: a.x * TILE,
@@ -753,6 +765,29 @@
       player.dashTimer = 0;
     }
 
+    // 1b. Attached non-playable partner follows smoothly behind player (Wing 3 Duo Heist)
+    if (partner) {
+      const followDist = 25;
+      const dx = player.x - partner.x;
+      const dy = player.y - partner.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > followDist) {
+        const pull = Math.min(dist - followDist, (player.sprinting ? 235 : 175) * dt + (dist - followDist) * Math.min(1, dt * 8));
+        const mx = (dx / dist) * pull;
+        const my = (dy / dist) * pull;
+        moveWithCollision(partner, partner.radius, mx, my);
+        const targetAng = Math.atan2(dy, dx);
+        let ad = targetAng - partner.angle;
+        while (ad > Math.PI) ad -= Math.PI * 2;
+        while (ad < -Math.PI) ad += Math.PI * 2;
+        partner.angle += ad * Math.min(1, dt * 12);
+        partner.moving = true;
+        partner.walkPhase += dt * (player.sprinting ? 1.45 : 1.0);
+      } else {
+        partner.moving = false;
+      }
+    }
+
     // 2. Smoke clouds
     for (let i = smokeClouds.length - 1; i >= 0; i--) {
       const s = smokeClouds[i];
@@ -920,18 +955,24 @@
       exitProgress = 0;
     }
 
-    // 7. Guards AI + vision
+    // 7. Guards AI + vision (checks player AND attached partner in duo levels)
     const playerHiddenInSmoke = smokeClouds.some(
       (s) => Math.hypot(player.x - s.x, player.y - s.y) < s.radius * 0.72
     );
+    const partnerHiddenInSmoke = partner
+      ? smokeClouds.some(
+          (s) => Math.hypot(partner.x - s.x, partner.y - s.y) < s.radius * 0.72
+        )
+      : true;
 
     for (const g of guards) {
-      // Check sight (vision cone + line of sight) and close footstep hearing
+      // Check sight (vision cone + line of sight) against player (and partner if present)
       const dx = player.x - g.x;
       const dy = player.y - g.y;
       const dist = Math.hypot(dx, dy);
       let seesPlayer = false;
       let hearsPlayer = false;
+      let spottedTarget = { x: player.x, y: player.y };
 
       if (!playerHiddenInSmoke && dist < g.visionRange) {
         const angToPlayer = Math.atan2(dy, dx);
@@ -941,6 +982,25 @@
         if (Math.abs(diff) <= g.visionAngle * 0.5) {
           if (hasLineOfSight(g.x, g.y, player.x, player.y)) {
             seesPlayer = true;
+          }
+        }
+      }
+
+      // Attached partner can also be spotted if left dangling inside a guard's cone!
+      if (!seesPlayer && partner && !partnerHiddenInSmoke) {
+        const pdx = partner.x - g.x;
+        const pdy = partner.y - g.y;
+        const pdist = Math.hypot(pdx, pdy);
+        if (pdist < g.visionRange * 0.92) {
+          const angToP = Math.atan2(pdy, pdx);
+          let pdiff = angToP - g.angle;
+          while (pdiff > Math.PI) pdiff -= Math.PI * 2;
+          while (pdiff < -Math.PI) pdiff += Math.PI * 2;
+          if (Math.abs(pdiff) <= g.visionAngle * 0.48) {
+            if (hasLineOfSight(g.x, g.y, partner.x, partner.y)) {
+              seesPlayer = true;
+              spottedTarget = { x: partner.x, y: partner.y };
+            }
           }
         }
       }
@@ -956,7 +1016,7 @@
 
       if (seesPlayer) {
         const wasCalm = g.state === "patrol";
-        g.lastSeen = { x: player.x, y: player.y };
+        g.lastSeen = spottedTarget;
         g.investigateTimer = 2.2;
 
         // Distance + posture detection rate (sneaking slows detection, sprinting speeds it up)
@@ -1793,6 +1853,36 @@
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
+        } else if (a.kind === "necklace") {
+          // Royal diamond & pearl collar necklace with sapphire teardrop pendant
+          ctx.strokeStyle = "#fff3c4";
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(0, -2, 8.2, Math.PI * 0.15, Math.PI * 0.85);
+          ctx.stroke();
+          // Tiny collar pearls/diamonds
+          ctx.fillStyle = "#ffffff";
+          for (const px of [-6.5, -3.5, 3.5, 6.5]) {
+            ctx.beginPath();
+            ctx.arc(px, Math.abs(px) < 5 ? 4.8 : 2.2, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Center golden teardrop pendant with blue jewel
+          ctx.fillStyle = "#ffd97d";
+          ctx.strokeStyle = "#fff8dc";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(0, 3);
+          ctx.lineTo(4.2, 7.5);
+          ctx.lineTo(0, 12);
+          ctx.lineTo(-4.2, 7.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#48a6ff";
+          ctx.beginPath();
+          ctx.arc(0, 7.5, 2.0, 0, Math.PI * 2);
+          ctx.fill();
         } else {
           ctx.beginPath();
           ctx.ellipse(0, 1, 7, 9, 0, 0, Math.PI * 2);
@@ -2090,6 +2180,36 @@
     }
   }
 
+  function drawPartner() {
+    if (!partner) return;
+    const hasNecklace = artifacts.some((a) => a.kind === "necklace" && a.collected);
+    const hiddenInSmoke = smokeClouds.some(
+      (s) => Math.hypot(partner.x - s.x, partner.y - s.y) < s.radius * 0.72
+    );
+
+    // Subtle golden-teal tether cord showing partner is attached to player
+    ctx.save();
+    ctx.strokeStyle = "rgba(110, 235, 198, 0.55)";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.lineTo(partner.x, partner.y);
+    ctx.stroke();
+    ctx.restore();
+
+    window.GameSprites.drawPartnerSprite(ctx, {
+      x: partner.x,
+      y: partner.y,
+      angle: partner.angle,
+      moving: partner.moving,
+      walkPhase: partner.walkPhase,
+      elapsed,
+      hasNecklace,
+      hiddenInSmoke,
+    });
+  }
+
   function drawPlayer() {
     const lootCount = artifacts.filter((a) => a.collected).length;
     const hiddenInSmoke = smokeClouds.some(
@@ -2366,6 +2486,7 @@
     drawArtifacts();
     drawGuards();
     drawWorldHints();
+    drawPartner();
     drawPlayer();
     drawObjectiveArrow();
     drawSmokeClouds();
@@ -2376,6 +2497,9 @@
     // Subtle wing atmosphere tint to visually differentiate museum wings
     if (level.theme === "midnight") {
       ctx.fillStyle = "rgba(18, 28, 56, 0.16)";
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    } else if (level.theme === "vault") {
+      ctx.fillStyle = "rgba(42, 16, 26, 0.14)";
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
     }
 

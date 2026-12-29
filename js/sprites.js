@@ -211,7 +211,123 @@ window.GameSprites = (function () {
     ctx.restore();
   }
 
+  /**
+   * Draws the non-playable partner thief attached to the player in Wing 3.
+   */
+  function drawPartnerSprite(ctx, opts) {
+    const {
+      x,
+      y,
+      angle,
+      moving,
+      walkPhase,
+      elapsed,
+      hasNecklace,
+      hiddenInSmoke,
+    } = opts;
+
+    const stride = moving ? Math.sin(walkPhase * 9.5 + 0.9) : 0;
+    const bob = moving ? Math.abs(Math.cos(walkPhase * 9.5 + 0.9)) * 1.4 : Math.sin(elapsed * 2.4 + 1) * 0.5;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(8, 12, 20, 0.28)";
+    ctx.beginPath();
+    ctx.ellipse(2, 5.5, 11.5, 8.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (hiddenInSmoke) {
+      ctx.globalAlpha = 0.62;
+    }
+
+    ctx.rotate(angle);
+    ctx.translate(0, -bob * 0.5);
+
+    // Trailing teal-gold scarf
+    const flutter = Math.sin(elapsed * 10 + walkPhase * 4) * (moving ? 3.5 : 1.2);
+    ctx.strokeStyle = "#2bb89c";
+    ctx.lineWidth = 3.8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-5, 2.5);
+    ctx.quadraticCurveTo(-11, 4 + flutter * 0.6, -17, 1.5 + flutter);
+    ctx.stroke();
+
+    // Boots
+    ctx.fillStyle = "#11151f";
+    roundRect(ctx, -2.5 + stride * 5.2, -9, 8, 4.6, 2);
+    ctx.fill();
+    roundRect(ctx, -2.5 - stride * 5.2, 4.4, 8, 4.6, 2);
+    ctx.fill();
+
+    // Velvet jewel box / satchel on back (glows gold once Royal Necklace is stolen!)
+    ctx.fillStyle = hasNecklace ? "#7a2333" : "#2f2a2a";
+    ctx.strokeStyle = hasNecklace ? "#ffd97d" : "#221e24";
+    ctx.lineWidth = 1.4;
+    roundRect(ctx, -12, -6.5, 7.5, 13, 2.6);
+    ctx.fill();
+    ctx.stroke();
+    if (hasNecklace) {
+      const glint = 0.55 + 0.45 * Math.sin(elapsed * 8);
+      ctx.fillStyle = `rgba(255, 232, 138, ${glint})`;
+      ctx.beginPath();
+      ctx.arc(-8.2, 0, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Arms
+    const armSwing = stride * 4.2;
+    ctx.fillStyle = "#1d3840";
+    roundRect(ctx, -3.5 - armSwing, -11.8, 9.5, 4.5, 2.2);
+    ctx.fill();
+    roundRect(ctx, -3.5 + armSwing, 7.3, 9.5, 4.5, 2.2);
+    ctx.fill();
+
+    // Stealth suit torso (emerald-teal accent)
+    ctx.fillStyle = "#1a2833";
+    ctx.strokeStyle = "#4de3b2";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(-0.8, 0, 7.8, 9.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Scarf collar
+    ctx.strokeStyle = "#2bb89c";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0.4, 0, 6.8, Math.PI * 0.45, Math.PI * 1.55);
+    ctx.stroke();
+
+    // Head
+    ctx.fillStyle = "#232d3f";
+    ctx.strokeStyle = "#0e1118";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(2, 0, 6.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Mask & eyes
+    ctx.fillStyle = "#0c0f15";
+    roundRect(ctx, 4.0, -5.0, 3.6, 10, 1.8);
+    ctx.fill();
+    const isBlinking = Math.sin(elapsed * 2.1 + 1.4) > 0.985;
+    if (!isBlinking) {
+      ctx.fillStyle = "#d9fff4";
+      roundRect(ctx, 5.1, -3.7, 2.0, 2.2, 0.8);
+      ctx.fill();
+      roundRect(ctx, 5.1, 1.5, 2.0, 2.2, 0.8);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
   return {
     drawPlayerSprite,
+    drawPartnerSprite,
   };
 })();
