@@ -49,6 +49,46 @@
   let smokeClouds = [];
 
   const keys = Object.create(null);
+  const directionStack = []; // Tracks held 4-direction inputs (last pressed wins)
+
+  const DIR_MAP = {
+    KeyW: "up",
+    ArrowUp: "up",
+    KeyS: "down",
+    ArrowDown: "down",
+    KeyA: "left",
+    ArrowLeft: "left",
+    KeyD: "right",
+    ArrowRight: "right",
+  };
+
+  const DIR_VECTORS = {
+    up: { x: 0, y: -1, angle: -Math.PI / 2 },
+    down: { x: 0, y: 1, angle: Math.PI / 2 },
+    left: { x: -1, y: 0, angle: Math.PI },
+    right: { x: 1, y: 0, angle: 0 },
+  };
+
+  function clearInputState() {
+    for (const k of Object.keys(keys)) delete keys[k];
+    directionStack.length = 0;
+  }
+
+  function pushDirection(dir) {
+    const idx = directionStack.indexOf(dir);
+    if (idx !== -1) directionStack.splice(idx, 1);
+    directionStack.push(dir);
+  }
+
+  function removeDirectionIfReleased(dir) {
+    const stillHeld = Object.entries(DIR_MAP).some(
+      ([code, mapped]) => mapped === dir && keys[code]
+    );
+    if (!stillHeld) {
+      const idx = directionStack.indexOf(dir);
+      if (idx !== -1) directionStack.splice(idx, 1);
+    }
+  }
 
   // ---------- Helpers ----------
   function formatTime(sec) {
@@ -202,13 +242,22 @@
     player = {
       x: level.spawn.x * TILE,
       y: level.spawn.y * TILE,
+      vx: 0,
+      vy: 0,
       radius: 13,
       angle: 0,
+      targetAngle: 0,
+      facing: "right",
       smokeCharges: level.smokeCharges,
       stamina: 1,
+      dashTimer: 0,
+      dashCooldown: 0,
+      dashDir: { x: 1, y: 0 },
       stepTimer: 0,
+      dustTimer: 0,
       moving: false,
       sprinting: false,
+      sneaking: false,
     };
 
     artifacts = level.artifacts.map((a) => ({
@@ -278,6 +327,7 @@
   function triggerCaught(reason) {
     if (mode !== "playing") return;
     mode = "caught";
+    clearInputState();
     screenShake = 10;
     caughtReason.textContent = reason;
     window.GameAudio.caught();
@@ -287,6 +337,7 @@
   function triggerClear() {
     if (mode !== "playing") return;
     mode = "clear";
+    clearInputState();
     window.GameAudio.win();
 
     const isLast = levelIndex === window.MUSEUM_LEVELS.length - 1;
@@ -323,12 +374,26 @@
   function togglePause() {
     if (mode === "playing") {
       mode = "paused";
+      clearInputState();
       setOverlay("pause");
     } else if (mode === "paused") {
       mode = "playing";
       setOverlay(null);
       lastFrame = performance.now();
     }
+  }
+
+  function triggerDash() {
+    if (mode !== "playing" || !player || player.dashCooldown > 0 || player.dashTimer > 0) return;
+    const activeDir = directionStack[directionStack.length - 1] || player.facing;
+    const vec = DIR_VECTORS[activeDir];
+    player.dashDir = { x: vec.x, y: vec.y };
+    player.facing = activeDir;
+    player.targetAngle = vec.angle;
+    player.dashTimer = 0.16;
+    player.dashCooldown = 1.6;
+    spawnParticles(player.x, player.y, "#e5d5b0", 10);
+    window.GameAudio.switchToggle();
   }
 
   // ---------- Input ----------
@@ -341,8 +406,15 @@
     }
     keys[code] = true;
 
+    const dir = DIR_MAP[code];
+    if (dir && !e.repeat) {
+      pushDirection(dir);
+    }
+
     if (code === "Space" && mode === "playing" && !e.repeat) {
       dropSmoke();
+    } else if (code === "KeyE" && mode === "playing" && !e.repeat) {
+      triggerDash();
     } else if ((code === "KeyP" || code === "Escape") && !e.repeat) {
       if (mode === "playing" || mode === "paused") togglePause();
     } else if (code === "KeyR" && !e.repeat) {
@@ -364,8 +436,13 @@
   });
 
   window.addEventListener("keyup", (e) => {
-    keys[e.code] = false;
+    const code = e.code;
+    keys[code] = false;
+    const dir = DIR_MAP[code];
+    if (dir) removeDirectionIfReleased(dir);
   });
+
+  window.addEventListener("blur", clearInputState);
 
   // Buttons
   document.getElementById("btn-start").addEventListener("click", () => startGame(0));
@@ -406,37 +483,82 @@
 
     levelTime += dt;
 
-    // 1. Player movement
-    let ix = 0;
-    let iy = 0;
-    if (keys["KeyW"] || keys["ArrowUp"]) iy -= 1;
-    if (keys["KeyS"] || keys["ArrowDown"]) iy += 1;
-    if (keys["KeyA"] || keys["ArrowLeft"]) ix -= 1;
-    if (keys["KeyD"] || keys["ArrowRight"]) ix += 1;
+    // 1. Player 4-direction movement (last-key priority, smooth accel/decel, dash, sneak)
+    if (player.dashCooldown > 0) player.dashCooldown = Math.max(0, player.dashCooldown - dt);
 
-    const sprinting = (keys["ShiftLeft"] || keys["ShiftRight"]) && player.stamina > 0.05;
-    if (ix !== 0 || iy !== 0) {
-      const len = Math.hypot(ix, iy);
-      ix /= len;
-      iy /= len;
-      const speed = sprinting ? 210 : 148;
-      player.x += ix * speed * dt;
-      player.y += iy * speed * dt;
-      player.angle = Math.atan2(iy, ix);
+    const activeDir = directionStack[directionStack.length - 1] || null;
+    const sneaking = !!(keys["KeyC"] || keys["ControlLeft"] || keys["ControlRight"]);
+    const sprinting =
+      !sneaking &&
+      !!(keys["ShiftLeft"] || keys["ShiftRight"]) &&
+      player.stamina > 0.05;
+
+    let targetVx = 0;
+    let targetVy = 0;
+
+    if (player.dashTimer > 0) {
+      player.dashTimer = Math.max(0, player.dashTimer - dt);
+      const dashSpeed = 360;
+      targetVx = player.dashDir.x * dashSpeed;
+      targetVy = player.dashDir.y * dashSpeed;
+      player.vx = targetVx;
+      player.vy = targetVy;
+      player.moving = true;
+      player.sprinting = true;
+      player.sneaking = false;
+      player.dustTimer += dt;
+      if (player.dustTimer >= 0.04) {
+        player.dustTimer = 0;
+        spawnParticles(player.x, player.y, "#d9ccb4", 2);
+      }
+    } else if (activeDir) {
+      const vec = DIR_VECTORS[activeDir];
+      const speed = sneaking ? 88 : sprinting ? 215 : 150;
+      targetVx = vec.x * speed;
+      targetVy = vec.y * speed;
+      player.facing = activeDir;
+      player.targetAngle = vec.angle;
       player.moving = true;
       player.sprinting = sprinting;
-      resolveCircleWalls(player, player.radius);
+      player.sneaking = sneaking;
+
+      const accel = 16;
+      player.vx += (targetVx - player.vx) * Math.min(1, dt * accel);
+      player.vy += (targetVy - player.vy) * Math.min(1, dt * accel);
+
       if (sprinting) {
         player.stamina = Math.max(0, player.stamina - dt * 0.55);
+        player.dustTimer += dt;
+        if (player.dustTimer >= 0.09) {
+          player.dustTimer = 0;
+          spawnParticles(player.x, player.y, "rgba(215,205,188,0.8)", 1);
+        }
       } else {
         player.stamina = Math.min(1, player.stamina + dt * 0.35);
       }
-      player.stepTimer += dt * (sprinting ? 1.55 : 1);
+      player.stepTimer += dt * (sneaking ? 0.65 : sprinting ? 1.55 : 1);
     } else {
       player.moving = false;
       player.sprinting = false;
-      player.stamina = Math.min(1, player.stamina + dt * 0.45);
+      player.sneaking = sneaking;
+      const decel = 18;
+      player.vx *= Math.max(0, 1 - dt * decel);
+      player.vy *= Math.max(0, 1 - dt * decel);
+      if (Math.abs(player.vx) < 2) player.vx = 0;
+      if (Math.abs(player.vy) < 2) player.vy = 0;
+      player.stamina = Math.min(1, player.stamina + dt * 0.48);
     }
+
+    // Smooth cardinal rotation
+    let angDiff = player.targetAngle - player.angle;
+    while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+    while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+    player.angle += angDiff * Math.min(1, dt * 18);
+
+    // Move & resolve walls with gentle corner sliding
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+    resolveCircleWalls(player, player.radius);
 
     // 2. Smoke clouds
     for (let i = smokeClouds.length - 1; i >= 0; i--) {
