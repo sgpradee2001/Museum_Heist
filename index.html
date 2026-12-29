@@ -19,6 +19,10 @@
           <span class="label">Loot</span>
           <span id="hud-loot" class="value">0 / 3</span>
         </div>
+        <div class="stat">
+          <span class="label">Score</span>
+          <span id="hud-score" class="value score-val">0</span>
+        </div>
         <div id="hud-alarm" class="alarm-pill calm" title="Museum Security Status">
           <span class="alarm-dot"></span>
           <span id="hud-alarm-text">STEALTH</span>
@@ -68,6 +72,7 @@
             <div><kbd>R</kbd> <span>Restart</span> · <kbd>P</kbd> <span>Pause</span></div>
           </div>
           <button id="btn-start" class="primary-btn">Start Heist</button>
+          <p id="start-best" class="best-score hidden"></p>
         </div>
       </section>
 
@@ -83,24 +88,51 @@
         </div>
       </section>
 
-      <!-- Caught Overlay -->
+      <!-- Caught / Losing State Overlay -->
       <section id="overlay-caught" class="overlay hidden">
         <div class="card compact danger">
-          <div class="eyebrow">Alarm Triggered</div>
+          <div class="eyebrow">Mission Failed</div>
           <h2>Caught!</h2>
           <p class="subtitle" id="caught-reason">Spotted by a security guard.</p>
+          <div class="summary-grid">
+            <div>
+              <span class="label">Loot</span>
+              <strong id="caught-loot">0 / 3</strong>
+            </div>
+            <div>
+              <span class="label">Score</span>
+              <strong id="caught-score">0</strong>
+            </div>
+            <div>
+              <span class="label">Time</span>
+              <strong id="caught-time">00:00</strong>
+            </div>
+            <div>
+              <span class="label">Wing</span>
+              <strong id="caught-wing">1 / 3</strong>
+            </div>
+          </div>
           <div class="btn-row">
             <button id="btn-retry" class="primary-btn">Try Again</button>
+            <button id="btn-restart-all" class="secondary-btn">Wing 1</button>
           </div>
         </div>
       </section>
 
-      <!-- Level Clear / Victory Overlay -->
+      <!-- Level Clear / Winning State Overlay -->
       <section id="overlay-clear" class="overlay hidden">
         <div class="card compact success">
           <div class="eyebrow" id="clear-eyebrow">Wing Cleared</div>
           <h2 id="clear-title">Clean Getaway!</h2>
           <div class="summary-grid">
+            <div>
+              <span class="label">Wing Score</span>
+              <strong id="clear-score">0</strong>
+            </div>
+            <div>
+              <span class="label">Total Score</span>
+              <strong id="clear-total">0</strong>
+            </div>
             <div>
               <span class="label">Time</span>
               <strong id="clear-time">00:00</strong>
@@ -110,6 +142,7 @@
               <strong id="clear-rating">★★★</strong>
             </div>
           </div>
+          <p id="clear-bonus" class="bonus-line"></p>
           <div class="btn-row">
             <button id="btn-next" class="primary-btn">Next Wing</button>
             <button id="btn-clear-replay" class="secondary-btn">Replay</button>

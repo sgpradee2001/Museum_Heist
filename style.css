@@ -105,6 +105,26 @@ body {
   animation: alarmPulse 0.55s ease-in-out infinite;
 }
 
+.score-val {
+  color: var(--gold-bright);
+}
+
+.bonus-line {
+  font-size: 0.78rem;
+  color: #9effdc;
+  margin-top: -10px;
+  margin-bottom: 16px;
+}
+
+.best-score {
+  margin-top: 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--gold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 .alarm-pill {
   display: inline-flex;
   align-items: center;

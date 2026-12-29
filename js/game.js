@@ -11,6 +11,7 @@
   // UI elements
   const hudLevel = document.getElementById("hud-level");
   const hudLoot = document.getElementById("hud-loot");
+  const hudScore = document.getElementById("hud-score");
   const hudAlarm = document.getElementById("hud-alarm");
   const hudAlarmText = document.getElementById("hud-alarm-text");
   const hudSmoke = document.getElementById("hud-smoke");
@@ -23,13 +24,21 @@
   const overlayPause = document.getElementById("overlay-pause");
   const overlayCaught = document.getElementById("overlay-caught");
   const overlayClear = document.getElementById("overlay-clear");
+  const startBest = document.getElementById("start-best");
 
   const pauseLevelName = document.getElementById("pause-level-name");
   const caughtReason = document.getElementById("caught-reason");
+  const caughtLoot = document.getElementById("caught-loot");
+  const caughtScore = document.getElementById("caught-score");
+  const caughtTime = document.getElementById("caught-time");
+  const caughtWing = document.getElementById("caught-wing");
   const clearEyebrow = document.getElementById("clear-eyebrow");
   const clearTitle = document.getElementById("clear-title");
+  const clearScore = document.getElementById("clear-score");
+  const clearTotal = document.getElementById("clear-total");
   const clearTime = document.getElementById("clear-time");
   const clearRating = document.getElementById("clear-rating");
+  const clearBonus = document.getElementById("clear-bonus");
   const btnNext = document.getElementById("btn-next");
   const btnMute = document.getElementById("btn-mute");
 
@@ -48,6 +57,9 @@
   let everAlarmed = false;
   let exitOpenAnim = 0; // 0 (locked/closed) -> 1 (fully open)
   let exitProgress = 0; // 0 -> 1 extraction progress
+  let wingScore = 0;
+  let totalScore = 0;
+  let bestScore = Number(localStorage.getItem("museum_heist_best") || 0);
 
   let player = null;
   let partner = null;
@@ -353,10 +365,23 @@
     };
   }
 
+  function updateBestDisplay() {
+    if (!startBest) return;
+    if (bestScore > 0) {
+      startBest.textContent = `Best Heist Score: ${bestScore.toLocaleString()}`;
+      startBest.classList.remove("hidden");
+    } else {
+      startBest.classList.add("hidden");
+    }
+  }
+
   function updateHud() {
     const collected = artifacts.filter((a) => a.collected).length;
     hudLevel.textContent = `${levelIndex + 1} / ${window.MUSEUM_LEVELS.length}`;
     hudLoot.textContent = `${collected} / ${artifacts.length}`;
+    if (hudScore) {
+      hudScore.textContent = (totalScore + wingScore).toLocaleString();
+    }
     hudSmoke.textContent =
       player && player.smokeCharges > 0
         ? "● ".repeat(player.smokeCharges).trim()
@@ -411,6 +436,7 @@
     everAlarmed = false;
     exitOpenAnim = 0;
     exitProgress = 0;
+    wingScore = 0;
 
     player = {
       x: level.spawn.x * TILE,
@@ -527,6 +553,7 @@
 
   function startGame(idx = 0) {
     window.GameAudio.unlock();
+    if (idx === 0) totalScore = 0;
     loadLevel(idx);
     mode = "playing";
     setOverlay(null);
@@ -545,6 +572,11 @@
     clearInputState();
     screenShake = 10;
     caughtReason.textContent = reason;
+    const collected = artifacts.filter((a) => a.collected).length;
+    if (caughtLoot) caughtLoot.textContent = `${collected} / ${artifacts.length}`;
+    if (caughtScore) caughtScore.textContent = (totalScore + wingScore).toLocaleString();
+    if (caughtTime) caughtTime.textContent = formatTime(levelTime);
+    if (caughtWing) caughtWing.textContent = `${levelIndex + 1} / ${window.MUSEUM_LEVELS.length}`;
     window.GameAudio.caught();
     setOverlay("caught");
   }
@@ -555,11 +587,34 @@
     clearInputState();
     window.GameAudio.win();
 
+    const timeLimit = level && level.timeLimit ? level.timeLimit : 90;
+    const timeLeft = Math.max(0, Math.floor(timeLimit - levelTime));
+    const timeBonus = timeLeft * 10;
+    const ghostBonus = !everAlarmed ? 400 : 0;
+    const resourceBonus =
+      (player ? player.smokeCharges : 0) * 100 +
+      (player ? player.dashCharges : 0) * 50;
+
+    const finalWingScore = wingScore + timeBonus + ghostBonus + resourceBonus;
+    totalScore += finalWingScore;
+    if (totalScore > bestScore) {
+      bestScore = totalScore;
+      localStorage.setItem("museum_heist_best", String(bestScore));
+    }
+    updateBestDisplay();
+
     const isLast = levelIndex === window.MUSEUM_LEVELS.length - 1;
     const ghostTag = !everAlarmed ? " · Ghost Bonus!" : "";
     clearEyebrow.textContent = (isLast ? "Heist Complete" : "Wing Cleared") + ghostTag;
     clearTitle.textContent = isLast ? "Master Thief!" : !everAlarmed ? "Ghost Getaway!" : "Clean Getaway!";
+    if (clearScore) clearScore.textContent = finalWingScore.toLocaleString();
+    if (clearTotal) clearTotal.textContent = totalScore.toLocaleString();
     clearTime.textContent = formatTime(levelTime);
+
+    const parts = [`Time +${timeBonus}`];
+    if (ghostBonus > 0) parts.push(`Ghost +${ghostBonus}`);
+    if (resourceBonus > 0) parts.push(`Resources +${resourceBonus}`);
+    if (clearBonus) clearBonus.textContent = parts.join("  ·  ");
 
     let stars = 1;
     if (levelTime <= level.parTime) stars = 3;
@@ -675,6 +730,7 @@
   document.getElementById("btn-resume").addEventListener("click", togglePause);
   document.getElementById("btn-pause-restart").addEventListener("click", restartLevel);
   document.getElementById("btn-retry").addEventListener("click", restartLevel);
+  document.getElementById("btn-restart-all").addEventListener("click", () => startGame(0));
   document.getElementById("btn-clear-replay").addEventListener("click", restartLevel);
   document.getElementById("btn-next").addEventListener("click", () => {
     const nextIdx =
@@ -951,12 +1007,14 @@
           a.collected = true;
           a.stealing = false;
           a.stealProgress = 1;
+          const pts = a.kind === "necklace" ? 1000 : 500;
+          wingScore += pts;
           spawnParticles(a.x, a.y, a.color, 22);
           spawnParticles(a.x, a.y, "#d8f3ff", 12); // glass case shimmer burst
           window.GameAudio.pickup();
           const left = artifacts.filter((item) => !item.collected).length;
           if (left > 0) {
-            showBanner(`Target stolen: ${a.name}!`, 1.7);
+            showBanner(`Stole ${a.name}! +${pts} pts`, 1.7);
           }
         }
       } else {
@@ -2585,6 +2643,7 @@
   }
 
   // Boot with level 1 visible behind the start overlay
+  updateBestDisplay();
   loadLevel(0);
   setOverlay("start");
   lastFrame = performance.now();
