@@ -116,29 +116,34 @@ window.MUSEUM_LEVELS = [
   },
   {
     name: "Wing 2: The Laser Gallery",
-    parTime: 40,
+    subtitle: "Lasers Active · 4 Targets · Harder Patrols",
+    theme: "midnight",
+    parTime: 46,
     smokeCharges: 2,
     rooms: [
       { label: "PORTRAIT WING", x: 3, y: 2.5 },
       { label: "LASER HALL", x: 10, y: 5.5 },
+      { label: "JEWEL VAULT", x: 17.2, y: 2.5 },
       { label: "RELIC ARCHIVE", x: 17.2, y: 9.0 },
     ],
     signs: [
       { x: 4.5, y: 5.5, text: "LASERS →" },
       { x: 10.0, y: 9.5, text: "KEY ↓" },
       { x: 15.8, y: 5.5, text: "EXIT →" },
+      { x: 4.5, y: 8.5, text: "KEY 2 ↑" },
     ],
     beacons: [
       { x: 5.5, y: 1.0 },
       { x: 14.5, y: 1.0 },
       { x: 10.0, y: 4.0 },
       { x: 10.0, y: 7.0 },
+      { x: 18.0, y: 4.0 },
     ],
     map: [
       "####################",
-      "#::::#,,,,,,,,#::::#",
-      "#:P::#,,####,,#::P:#",
-      "#::::..,,##..,,::::#",
+      "#vvvv#,,,,,,,,#vvvv#",
+      "#vPvv#,,####,,#vvPv#",
+      "#vvvv..,,##..,,vvvv#",
       "#,,###,,,,,,,,###,,#",
       "#,,,,,,,,,,,,,,,,,,#",
       "#,,###,,####,,###,,#",
@@ -154,64 +159,88 @@ window.MUSEUM_LEVELS = [
       { x: 3.5, y: 1.5, name: "Sun Amulet", color: "#ffd166", kind: "crown" },
       { x: 10, y: 1.5, name: "Star Diamond", color: "#7bdff2", kind: "diamond" },
       { x: 17.5, y: 9.5, name: "Imperial Egg", color: "#ff7aa2", kind: "vase" },
+      { x: 17.5, y: 1.5, name: "Obsidian Chalice", color: "#b388ff", kind: "vase" },
     ],
     switches: [
-      { id: "s1", x: 10, y: 10.5, type: "laser", label: "KEY" },
+      { id: "s1", x: 10, y: 10.5, type: "laser", label: "KEY 1" },
+      { id: "s2", x: 3.5, y: 9.5, type: "laser", label: "KEY 2" },
       { id: "reset2", x: 1.5, y: 1.5, type: "alarm", label: "CLR" },
     ],
     chimes: [
       { x: 16.5, y: 3.5 },
+      { x: 6.5, y: 7.5 },
     ],
     lasers: [
-      { x1: 6.5, y1: 4.1, x2: 6.5, y2: 5.9, period: 3.2, duty: 0.55, offset: 0 },
+      // Timed pulsing entrance gate into the Laser Hall
+      { x1: 6.5, y1: 4.1, x2: 6.5, y2: 5.9, period: 2.9, duty: 0.58, offset: 0 },
+      // East corridor vault laser controlled by KEY 1 (south carpet switch)
       { x1: 13.5, y1: 4.1, x2: 13.5, y2: 5.9, period: 0, duty: 1, offset: 0, switchId: "s1" },
-      { x1: 10, y1: 1.0, x2: 10, y2: 1.9, period: 2.8, duty: 0.5, offset: 1.2 },
+      // North diamond chamber timed laser
+      { x1: 10, y1: 1.0, x2: 10, y2: 1.9, period: 2.6, duty: 0.52, offset: 1.1 },
+      // North-west Sun Amulet laser controlled by KEY 2
+      { x1: 5.0, y1: 3.0, x2: 5.0, y2: 4.0, period: 0, duty: 1, offset: 0, switchId: "s2" },
+      // East wing timed security sweep laser
+      { x1: 15.0, y1: 3.0, x2: 15.0, y2: 4.0, period: 3.0, duty: 0.5, offset: 0.7 },
     ],
     guards: [
       {
-        // Laser Hall Sentry pacing between both laser barriers and scanning corridors
+        // Fast Laser Hall Captain pacing between both laser barriers and scanning corridors
         role: "captain",
         patrolMode: "pingpong",
-        speed: 96,
-        visionRange: 175,
-        visionAngle: Math.PI / 3.2,
-        scanAmount: 0.9,
+        speed: 106,
+        visionRange: 184,
+        visionAngle: Math.PI / 3.1,
+        scanAmount: 0.95,
         waypoints: [
-          { x: 7.2, y: 4.5, pause: 0.55, scan: true },
+          { x: 7.2, y: 4.5, pause: 0.45, scan: true },
           { x: 10.0, y: 4.5 },
-          { x: 12.8, y: 4.5, pause: 0.55, scan: true },
+          { x: 12.8, y: 4.5, pause: 0.45, scan: true },
           { x: 12.8, y: 5.5 },
           { x: 7.2, y: 5.5 },
         ],
       },
       {
-        // East Relic Archive loop dipping into the corridor and back
+        // East Jewel Vault & Relic Archive patrol loop
         role: "patrol",
         patrolMode: "loop",
-        speed: 92,
-        visionRange: 170,
-        visionAngle: Math.PI / 3.3,
-        scanAmount: 0.6,
+        speed: 102,
+        visionRange: 178,
+        visionAngle: Math.PI / 3.2,
+        scanAmount: 0.7,
         waypoints: [
-          { x: 18.5, y: 1.5, pause: 0.45, scan: true },
+          { x: 18.5, y: 1.5, pause: 0.4, scan: true },
           { x: 15.5, y: 1.5 },
-          { x: 15.5, y: 5.5, pause: 0.4 },
+          { x: 15.5, y: 5.5, pause: 0.35 },
           { x: 15.5, y: 10.5 },
-          { x: 18.5, y: 10.5, pause: 0.45, scan: true },
+          { x: 18.5, y: 10.5, pause: 0.4, scan: true },
         ],
       },
       {
-        // South Carpet Sweeper protecting the blue terminal switch
+        // South Carpet Sentry guarding KEY 1 & lower corridor
         role: "sentry",
         patrolMode: "pingpong",
-        speed: 86,
-        visionRange: 168,
-        visionAngle: Math.PI / 3.4,
+        speed: 98,
+        visionRange: 176,
+        visionAngle: Math.PI / 3.2,
+        scanAmount: 0.85,
+        waypoints: [
+          { x: 1.5, y: 10.5, pause: 0.5, scan: true },
+          { x: 6.5, y: 10.5 },
+          { x: 13.5, y: 10.5, pause: 0.5, scan: true },
+        ],
+      },
+      {
+        // West Portrait Wing Inspector watching KEY 2 and the upper left room
+        role: "patrol",
+        patrolMode: "pingpong",
+        speed: 94,
+        visionRange: 170,
+        visionAngle: Math.PI / 3.3,
         scanAmount: 0.75,
         waypoints: [
-          { x: 1.5, y: 10.5, pause: 0.6, scan: true },
-          { x: 6.5, y: 10.5 },
-          { x: 13.5, y: 10.5, pause: 0.6, scan: true },
+          { x: 1.5, y: 3.5, pause: 0.45, scan: true },
+          { x: 4.5, y: 3.5 },
+          { x: 4.5, y: 1.5, pause: 0.45, scan: true },
         ],
       },
     ],

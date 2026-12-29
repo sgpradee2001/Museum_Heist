@@ -496,7 +496,7 @@
 
     pauseLevelName.textContent = level.name;
     updateHud();
-    showBanner(level.name, 2.1);
+    showBanner(level.subtitle ? `${level.name} — ${level.subtitle}` : level.name, 2.5);
   }
 
   function startGame(idx = 0) {
@@ -2372,6 +2372,12 @@
     drawAlarmBeacons();
     drawParticles();
     drawGuidedStepCard();
+
+    // Subtle wing atmosphere tint to visually differentiate museum wings
+    if (level.theme === "midnight") {
+      ctx.fillStyle = "rgba(18, 28, 56, 0.16)";
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    }
 
     // Dynamic stealth / alarm vignette around the museum viewport
     const pulse = 0.5 + 0.5 * Math.sin(elapsed * 12);
