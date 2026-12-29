@@ -69,6 +69,13 @@ window.GameAudio = (function () {
     suspicious() {
       tone(480, 0.12, "triangle", 0.05, 620);
     },
+    alarmPulse() {
+      tone(740, 0.14, "sawtooth", 0.045, 580);
+      tone(580, 0.14, "sawtooth", 0.04, 460, 0.16);
+    },
+    alarmClear() {
+      tone(520, 0.12, "sine", 0.045, 660);
+    },
     win() {
       tone(523.25, 0.14, "triangle", 0.09);
       tone(659.25, 0.14, "triangle", 0.09, null, 0.1);

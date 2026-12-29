@@ -15,6 +15,17 @@ window.MUSEUM_LEVELS = [
       { label: "GRAND ATRIUM", x: 10, y: 5.5 },
       { label: "EAST GALLERY", x: 17.5, y: 5.5 },
     ],
+    signs: [
+      { x: 4.5, y: 8.5, text: "ATRIUM →" },
+      { x: 15.2, y: 3.5, text: "EXIT →" },
+      { x: 15.2, y: 8.5, text: "RUBY VASE ↑" },
+    ],
+    beacons: [
+      { x: 5.5, y: 1.0 },
+      { x: 14.5, y: 1.0 },
+      { x: 10.0, y: 4.0 },
+      { x: 14.5, y: 7.0 },
+    ],
     map: [
       "####################",
       "#::::#,,,,,,,,#::::#",
@@ -99,6 +110,17 @@ window.MUSEUM_LEVELS = [
       { label: "PORTRAIT WING", x: 3, y: 2.5 },
       { label: "LASER HALL", x: 10, y: 5.5 },
       { label: "RELIC ARCHIVE", x: 17.2, y: 9.0 },
+    ],
+    signs: [
+      { x: 4.5, y: 5.5, text: "LASERS →" },
+      { x: 10.0, y: 9.5, text: "KEY ↓" },
+      { x: 15.8, y: 5.5, text: "EXIT →" },
+    ],
+    beacons: [
+      { x: 5.5, y: 1.0 },
+      { x: 14.5, y: 1.0 },
+      { x: 10.0, y: 4.0 },
+      { x: 10.0, y: 7.0 },
     ],
     map: [
       "####################",
@@ -186,6 +208,16 @@ window.MUSEUM_LEVELS = [
       { label: "WEST CORRIDOR", x: 3.0, y: 5.5 },
       { label: "THE VAULT", x: 10.0, y: 4.8 },
       { label: "EAST CORRIDOR", x: 17.0, y: 5.5 },
+    ],
+    signs: [
+      { x: 4.2, y: 7.5, text: "VAULT →" },
+      { x: 10.0, y: 9.5, text: "KEY ↑" },
+      { x: 15.8, y: 10.5, text: "EXIT →" },
+    ],
+    beacons: [
+      { x: 6.5, y: 1.0 },
+      { x: 13.5, y: 1.0 },
+      { x: 10.0, y: 8.8 },
     ],
     map: [
       "####################",

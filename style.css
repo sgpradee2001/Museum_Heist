@@ -91,6 +91,49 @@ body {
   letter-spacing: 2px;
 }
 
+.alarm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border: 1px solid rgba(56, 211, 159, 0.45);
+  background: rgba(56, 211, 159, 0.12);
+  color: var(--green);
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.alarm-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.alarm-pill.caution {
+  border-color: rgba(255, 174, 66, 0.65);
+  background: rgba(255, 174, 66, 0.16);
+  color: #ffbd5c;
+  animation: alarmPulse 1.1s ease-in-out infinite;
+}
+
+.alarm-pill.alarm {
+  border-color: rgba(255, 76, 98, 0.85);
+  background: rgba(255, 76, 98, 0.22);
+  color: #ff6678;
+  animation: alarmPulse 0.45s ease-in-out infinite;
+}
+
+@keyframes alarmPulse {
+  0%, 100% { filter: brightness(1); transform: scale(1); }
+  50% { filter: brightness(1.3); transform: scale(1.03); }
+}
+
 .hud-actions {
   display: flex;
   gap: 6px;

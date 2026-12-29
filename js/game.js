@@ -11,6 +11,8 @@
   // UI elements
   const hudLevel = document.getElementById("hud-level");
   const hudLoot = document.getElementById("hud-loot");
+  const hudAlarm = document.getElementById("hud-alarm");
+  const hudAlarmText = document.getElementById("hud-alarm-text");
   const hudSmoke = document.getElementById("hud-smoke");
   const hudTime = document.getElementById("hud-time");
   const statusTip = document.getElementById("status-tip");
@@ -39,6 +41,9 @@
   let lastFrame = 0;
   let bannerTimer = 0;
   let screenShake = 0;
+  let alarmState = "calm"; // calm | caution | alarm
+  let alarmTimer = 0;
+  let alarmBeepTimer = 0;
 
   let player = null;
   let artifacts = [];
@@ -310,7 +315,19 @@
         : "—";
     hudTime.textContent = formatTime(levelTime);
 
-    if (collected === artifacts.length) {
+    if (hudAlarm && hudAlarmText) {
+      hudAlarm.className = `alarm-pill ${alarmState}`;
+      hudAlarmText.textContent =
+        alarmState === "alarm"
+          ? "ALARM!"
+          : alarmState === "caution"
+          ? "CAUTION"
+          : "STEALTH";
+    }
+
+    if (alarmState === "alarm") {
+      statusTip.textContent = "ALARM ACTIVE! Break line of sight or drop smoke (Space)!";
+    } else if (collected === artifacts.length) {
       statusTip.textContent = "EXIT unlocked! Head to the glowing green door.";
     } else if (switches.some((sw) => !sw.active)) {
       statusTip.textContent = "Step on the blue floor terminal to disable linked lasers.";
@@ -327,6 +344,9 @@
     particles = [];
     smokeClouds = [];
     screenShake = 0;
+    alarmState = "calm";
+    alarmTimer = 0;
+    alarmBeepTimer = 0;
 
     player = {
       x: level.spawn.x * TILE,
@@ -876,6 +896,40 @@
       if (g.alert >= 1 && seesPlayer && dist < 130) {
         triggerCaught("Spotted in a guard's spotlight!");
         return;
+      }
+    }
+
+    // 7b. Update global stealth alarm state
+    const anyAlert = guards.some((g) => g.state === "alert");
+    const anySuspicious = guards.some((g) => g.state === "suspicious");
+    const prevAlarm = alarmState;
+
+    if (anyAlert) {
+      alarmState = "alarm";
+      alarmTimer = Math.max(alarmTimer, 4.5);
+    } else if (alarmTimer > 0) {
+      alarmTimer = Math.max(0, alarmTimer - dt);
+      alarmState = alarmTimer > 0 ? "alarm" : anySuspicious ? "caution" : "calm";
+    } else if (anySuspicious) {
+      alarmState = "caution";
+    } else {
+      alarmState = "calm";
+    }
+
+    if (alarmState === "alarm") {
+      if (prevAlarm !== "alarm") {
+        showBanner("Security Alarm Triggered!", 1.8);
+      }
+      alarmBeepTimer -= dt;
+      if (alarmBeepTimer <= 0) {
+        alarmBeepTimer = 0.72;
+        window.GameAudio.alarmPulse();
+      }
+    } else {
+      alarmBeepTimer = 0;
+      if (prevAlarm === "alarm" && alarmState === "calm") {
+        window.GameAudio.alarmClear();
+        showBanner("Alarm cleared — stay hidden!", 1.6);
       }
     }
 
@@ -1583,6 +1637,119 @@
     }
   }
 
+  function drawDirectionSigns() {
+    if (!level.signs) return;
+    ctx.save();
+    ctx.font = "bold 9px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const s of level.signs) {
+      const sx = s.x * TILE;
+      const sy = s.y * TILE;
+      const w = Math.max(54, ctx.measureText(s.text).width + 14);
+      const h = 18;
+
+      ctx.fillStyle = "rgba(18, 22, 32, 0.78)";
+      ctx.strokeStyle = "rgba(229, 185, 92, 0.7)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(sx - w / 2, sy - h / 2, w, h, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffe296";
+      ctx.fillText(s.text, sx, sy + 0.5);
+    }
+    ctx.restore();
+  }
+
+  function drawAlarmBeacons() {
+    if (!level.beacons) return;
+    const flash = 0.5 + 0.5 * Math.sin(elapsed * 14);
+    for (const b of level.beacons) {
+      const bx = b.x * TILE;
+      const by = b.y * TILE - 18;
+
+      // Glow halo when caution or alarm
+      if (alarmState === "alarm" || alarmState === "caution") {
+        const radius = alarmState === "alarm" ? 42 + flash * 16 : 24;
+        const grad = ctx.createRadialGradient(bx, by, 2, bx, by, radius);
+        if (alarmState === "alarm") {
+          grad.addColorStop(0, `rgba(255, 62, 82, ${0.42 + flash * 0.3})`);
+          grad.addColorStop(1, "rgba(255, 62, 82, 0)");
+        } else {
+          grad.addColorStop(0, "rgba(255, 182, 72, 0.25)");
+          grad.addColorStop(1, "rgba(255, 182, 72, 0)");
+        }
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(bx, by, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "#2b3242";
+      ctx.beginPath();
+      ctx.arc(bx, by, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle =
+        alarmState === "alarm"
+          ? flash > 0.45
+            ? "#ff4c62"
+            : "#8f1f2c"
+          : alarmState === "caution"
+          ? "#ffbd5c"
+          : "#38d39f";
+      ctx.beginPath();
+      ctx.arc(bx, by, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawObjectiveArrow() {
+    if (!player || mode !== "playing") return;
+    const remaining = artifacts.filter((a) => !a.collected);
+    let target = null;
+    let color = "#ffd97d";
+    if (remaining.length > 0) {
+      let bestDist = Infinity;
+      for (const a of remaining) {
+        const d = Math.hypot(a.x - player.x, a.y - player.y);
+        if (d < bestDist) {
+          bestDist = d;
+          target = a;
+        }
+      }
+      if (bestDist < 90) return; // Already close enough
+    } else {
+      target = { x: level.exit.x * TILE, y: level.exit.y * TILE };
+      color = "#4effbe";
+      if (Math.hypot(target.x - player.x, target.y - player.y) < 90) return;
+    }
+    if (!target) return;
+
+    const ang = Math.atan2(target.y - player.y, target.x - player.x);
+    const orbit = 30;
+    const ax = player.x + Math.cos(ang) * orbit;
+    const ay = player.y + Math.sin(ang) * orbit;
+
+    ctx.save();
+    ctx.translate(ax, ay);
+    ctx.rotate(ang);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = "rgba(15, 18, 26, 0.85)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(7, 0);
+    ctx.lineTo(-4, -5);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-4, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawParticles() {
     for (const p of particles) {
       const alpha = Math.max(0, p.life / p.maxLife);
@@ -1607,6 +1774,7 @@
 
     drawFloorAndWalls();
     drawPatrolPaths();
+    drawDirectionSigns();
     drawSwitches();
     drawExit();
     drawLasers();
@@ -1614,20 +1782,29 @@
     drawArtifacts();
     drawGuards();
     drawPlayer();
+    drawObjectiveArrow();
     drawSmokeClouds();
+    drawAlarmBeacons();
     drawParticles();
 
-    // subtle vignette for gallery mood
+    // Dynamic stealth / alarm vignette around the museum viewport
+    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 12);
     const vig = ctx.createRadialGradient(
       WIDTH / 2,
       HEIGHT / 2,
-      HEIGHT * 0.38,
+      HEIGHT * 0.36,
       WIDTH / 2,
       HEIGHT / 2,
       WIDTH * 0.65
     );
     vig.addColorStop(0, "rgba(0,0,0,0)");
-    vig.addColorStop(1, "rgba(8,10,16,0.34)");
+    if (alarmState === "alarm") {
+      vig.addColorStop(1, `rgba(210, 28, 48, ${0.32 + pulse * 0.22})`);
+    } else if (alarmState === "caution") {
+      vig.addColorStop(1, "rgba(210, 128, 28, 0.26)");
+    } else {
+      vig.addColorStop(1, "rgba(8,10,16,0.34)");
+    }
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
